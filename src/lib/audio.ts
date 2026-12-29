@@ -356,23 +356,12 @@ function scoreVoice(voice: SpeechSynthesisVoice, lang: 'te-IN' | 'en-IN'): numbe
 
 function getBestVoice(lang: 'te-IN' | 'en-IN'): SpeechSynthesisVoice | undefined {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return undefined;
-  const voices = window.speechSynthesis.getVoices();
   const preferredUri = getPreferredVoiceURI(lang);
   if (preferredUri) {
-    const manual = voices.find((v) => v.voiceURI === preferredUri);
+    const manual = window.speechSynthesis.getVoices().find((v) => v.voiceURI === preferredUri);
     if (manual) return manual;
   }
-
-  let best: SpeechSynthesisVoice | undefined;
-  let bestScore = -1;
-  for (const voice of voices) {
-    const score = scoreVoice(voice, lang);
-    if (score > bestScore) {
-      bestScore = score;
-      best = voice;
-    }
-  }
-  return best;
+  return getAvailableVoices(lang)[0];
 }
 
 export function getBestVoiceLabel(lang: 'te-IN' | 'en-IN'): string {
