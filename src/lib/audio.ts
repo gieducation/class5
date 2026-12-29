@@ -58,13 +58,68 @@ export function setPreferredVoiceURI(lang: 'te-IN' | 'en-IN', uri: string): void
   }
 }
 
+export interface VoiceCheckSummary {
+  supported: boolean;
+  total: number;
+  teCount: number;
+  enCount: number;
+  bestTeLabel: string;
+  bestEnLabel: string;
+}
+
+const voiceListeners = new Set<() => void>();
+
+function notifyVoicesChanged(): void {
+  voiceListeners.forEach((cb) => cb());
+}
+
+export function subscribeVoices(listener: () => void): () => void {
+  voiceListeners.add(listener);
+  return () => {
+    voiceListeners.delete(listener);
+  };
+}
+
 export function getAvailableVoices(lang: 'te-IN' | 'en-IN'): SpeechSynthesisVoice[] {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
   const prefix = lang.startsWith('te') ? 'te' : 'en';
   return window.speechSynthesis
     .getVoices()
     .filter((v) => v.lang.toLowerCase().startsWith(prefix))
-    .sort((a, b) => scoreVoice(b, lang) - scoreVoice(a, lang));
+    .map((voice) => ({voice, score: scoreVoice(voice, lang)}))
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return Number(b.voice.localService) - Number(a.voice.localService);
+    })
+    .map((entry) => entry.voice);
+}
+
+export function refreshVoicesAndCheck(): VoiceCheckSummary {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return {
+      supported: false,
+      total: 0,
+      teCount: 0,
+      enCount: 0,
+      bestTeLabel: '',
+      bestEnLabel: '',
+    };
+  }
+  const all = window.speechSynthesis.getVoices();
+  const teVoices = getAvailableVoices('te-IN');
+  const enVoices = getAvailableVoices('en-IN');
+  if (teVoices.length > 0) {
+    voiceWarned = false;
+  }
+  notifyVoicesChanged();
+  return {
+    supported: true,
+    total: all.length,
+    teCount: teVoices.length,
+    enCount: enVoices.length,
+    bestTeLabel: teVoices[0] ? `${teVoices[0].name} (${teVoices[0].lang})` : '',
+    bestEnLabel: enVoices[0] ? `${enVoices[0].name} (${enVoices[0].lang})` : '',
+  };
 }
 
 export function getTtsRateFor(rate: SpeechRate): number {
@@ -348,14 +403,25 @@ function attachGlobalLifecycleListeners(): void {
     // Pre-warm voices on Android Chrome so the first tap finds Telugu voices reliably.
     window.speechSynthesis.getVoices();
     window.speechSynthesis.addEventListener?.('voiceschanged', () => {
-      window.speechSynthesis.getVoices();
+      const teVoices = getAvailableVoices('te-IN');
+      if (teVoices.length > 0) {
+        voiceWarned = false;
+      }
+      notifyVoicesChanged();
     });
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && snapshot.status !== 'idle') {
-      stopSpeech();
+    if (document.hidden) {
+      if (snapshot.status !== 'idle') {
+        stopSpeech();
+      }
+    } else {
+      refreshVoicesAndCheck();
     }
+  });
+  window.addEventListener('focus', () => {
+    refreshVoicesAndCheck();
   });
   window.addEventListener('pagehide', () => stopSpeech());
   window.addEventListener('beforeunload', () => stopSpeech());

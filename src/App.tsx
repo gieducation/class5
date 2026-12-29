@@ -1,9 +1,10 @@
 import {Volume2, VolumeX} from 'lucide-react';
-import React, {lazy, Suspense, useCallback, useEffect, useMemo, useState} from 'react';
+import React, {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {SuriSubbuGuide} from './features/guide/SuriSubbuGuide';
 import {BooksShelfView} from './components/BooksShelfView';
 import {OfflineIndicator} from './components/OfflineIndicator';
 import {PWAInstallButton, PWAShareButton} from './components/PWAInstallButton';
+import {TeluguVoiceGuideModal} from './components/TeluguVoiceGuideModal';
 import {BrandCompactFooter, SignatureFooter} from './components/brand/SignatureFooter';
 import {SplashScreen} from './components/brand/SplashScreen';
 import {ENGLISH_LESSONS, ENGLISH_MISCONCEPTIONS} from './data/english';
@@ -17,6 +18,7 @@ import {
   setAppMuted,
   playChime,
   stopSpeech,
+  subscribeVoices,
 } from './lib/audio';
 import {BRAND} from './lib/brand';
 import type {SelfCheckLevel, SubjectId, UnitLesson} from './types/curriculum';
@@ -102,20 +104,34 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [missingTeVoice, setMissingTeVoice] = useState(false);
   const [voiceTipDismissed, setVoiceTipDismissed] = useState(false);
+  const [voiceGuideOpen, setVoiceGuideOpen] = useState(false);
+  const wasMissingTeRef = useRef(false);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 2400);
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const synth = window.speechSynthesis;
     const check = () => {
       const all = synth.getVoices();
-      if (all.length > 0) {
-        setMissingTeVoice(getAvailableVoices('te-IN').length === 0);
+      if (all.length === 0) return;
+      const isMissing = getAvailableVoices('te-IN').length === 0;
+      if (wasMissingTeRef.current && !isMissing) {
+        setVoiceTipDismissed(false);
+        showToast('🎉 తెలుగు వాయిస్ గుర్తించబడింది!');
       }
+      wasMissingTeRef.current = isMissing;
+      setMissingTeVoice(isMissing);
     };
     check();
-    synth.addEventListener?.('voiceschanged', check);
-    return () => synth.removeEventListener?.('voiceschanged', check);
-  }, []);
+    const unsub = subscribeVoices(check);
+    return () => unsub();
+  }, [showToast]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setShowSplash(false), 1850);
@@ -180,13 +196,6 @@ export default function App() {
   useEffect(() => {
     if (!muted) setSoundHint(false);
   }, [muted]);
-
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => {
-      setToast((prev) => (prev === msg ? null : prev));
-    }, 2400);
-  }, []);
 
   useEffect(() => {
     const onGlobalToast = (e: Event) => {
@@ -526,6 +535,20 @@ export default function App() {
     overlay.kind === 'lesson' ||
     isSubjectSubOverlay;
 
+  const voiceGuideModalNode = (
+    <TeluguVoiceGuideModal
+      open={voiceGuideOpen}
+      onClose={() => setVoiceGuideOpen(false)}
+      onResolved={() => {
+        wasMissingTeRef.current = false;
+        setMissingTeVoice(false);
+        setVoiceTipDismissed(false);
+        showToast('🎉 తెలుగు వాయిస్ సిద్ధంగా ఉంది!');
+      }}
+      onToast={showToast}
+    />
+  );
+
   const voiceTipBanner =
     missingTeVoice && !voiceTipDismissed ? (
       <div
@@ -537,11 +560,20 @@ export default function App() {
         }
       >
         <div className="flex items-start justify-between gap-2 rounded-2xl border border-[#f0c766] bg-[#fff8dc] px-3.5 py-2.5 text-xs font-bold text-[#6b4700] shadow-sm">
-          <span>
-            తెలుగు వాయిస్ కోసం:{' '}
-            <strong>Settings → Text-to-speech → Google → Install voice data → తెలుగు</strong>{' '}
-            ఇన్‌స్టాల్ చేయండి.
-          </span>
+          <div className="min-w-0 space-y-1.5">
+            <span className="block leading-relaxed">
+              తెలుగు వాయిస్ కోసం:{' '}
+              <strong>Settings → Text-to-speech → Google → Install voice data → తెలుగు</strong>{' '}
+              ఇన్‌స్టాల్ చేయండి.
+            </span>
+            <button
+              type="button"
+              onClick={() => setVoiceGuideOpen(true)}
+              className="inline-flex min-h-[36px] items-center rounded-full border border-[#e0a82e] bg-white px-3 py-1 text-[11px] font-extrabold text-[#6b4700] hover:bg-[#ffefc2] active:scale-95 transition cursor-pointer whitespace-nowrap"
+            >
+              సెటప్ గైడ్ చూడండి →
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => setVoiceTipDismissed(true)}
@@ -601,6 +633,7 @@ export default function App() {
         </Suspense>
 
         {toastNode}
+        {voiceGuideModalNode}
       </div>
     );
   }
@@ -783,6 +816,7 @@ export default function App() {
 
         <SignatureFooter />
       </div>
+      {voiceGuideModalNode}
     </div>
   );
 }

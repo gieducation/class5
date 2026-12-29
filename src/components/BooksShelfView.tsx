@@ -1,6 +1,7 @@
 import {ArrowLeft, BookOpen, PencilLine, Search, X} from 'lucide-react';
 import React, {useMemo, useState} from 'react';
 import {biPlain} from '../lib/bilingual';
+import {getLessonCoverUrl} from '../lib/lessonCovers';
 import {SUBJECT_COVERS} from '../lib/subjectCovers';
 import type {SubjectId, UnitLesson} from '../types/curriculum';
 import {BooksSuriGuide} from './BooksSuriGuide';
@@ -243,12 +244,16 @@ export const BooksShelfView: React.FC<BooksShelfViewProps> = ({
                   className="rounded-2xl border border-[#d4e8db] bg-white p-3.5 shadow-[0_2px_8px_rgba(23,48,43,0.05)] space-y-2.5"
                 >
                   <div className="flex items-start gap-2.5">
-                    <span className="text-2xl leading-none shrink-0 mt-0.5">
-                      {SUBJECT_EMOJI[lesson.subject]}
-                    </span>
+                    <img
+                      src={getLessonCoverUrl(lesson.id, lesson.subject)}
+                      alt={`${lesson.number} ${biPlain(lesson.title, 'both')}`}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="h-14 w-16 shrink-0 rounded-xl border border-[#d6e8dc] bg-white object-contain p-0.5"
+                    />
                     <div className="min-w-0 flex-1">
                       <p className="text-[11px] font-bold text-[#4a6658]">
-                        {SUBJECT_SHORT[lesson.subject]} · {lesson.number} · {lesson.month}
+                        {SUBJECT_EMOJI[lesson.subject]} {SUBJECT_SHORT[lesson.subject]} · {lesson.number} · {lesson.month}
                       </p>
                       <p className="text-sm sm:text-base font-extrabold text-[#17302b] leading-snug">
                         {biPlain(lesson.title, 'both')}

@@ -7,6 +7,7 @@ import {SpeakButton} from '../components/SpeakButton';
 import {BrandCompactFooter} from '../components/brand/SignatureFooter';
 import {getTextbookLesson, getTextbookStepCount} from '../data/textbookIndex';
 import {bi} from '../lib/bilingual';
+import {getLessonCoverUrl} from '../lib/lessonCovers';
 import {SUBJECT_COVERS} from '../lib/subjectCovers';
 import type {SelfCheckLevel, SemesterId, SubjectId, UnitLesson} from '../types/curriculum';
 
@@ -34,6 +35,7 @@ const META: Record<
     welcomeLang: 'te-IN' | 'en-IN';
     emoji: string;
     accent: string;
+    cardStrip: string;
     tbBar: string;
     wbBar: string;
     batchHint: string;
@@ -48,6 +50,7 @@ const META: Record<
     welcomeLang: 'te-IN',
     emoji: '📖',
     accent: 'from-[#7a410b]/90 via-[#b06512]/80 to-[#d98c2b]/75',
+    cardStrip: 'from-[#fff3e0] to-[#fffaf2]',
     tbBar: 'bg-[#ffe082]',
     wbBar: 'bg-[#9df0be]',
     batchHint: 'Class 5 Sem-2 Telugu TB & WB',
@@ -61,6 +64,7 @@ const META: Record<
     welcomeLang: 'en-IN',
     emoji: '🔤',
     accent: 'from-[#163f6d]/90 via-[#1f5997]/80 to-[#3480cb]/75',
+    cardStrip: 'from-[#e8f1fc] to-[#f7fbff]',
     tbBar: 'bg-[#9ad0ff]',
     wbBar: 'bg-[#ffc83d]',
     batchHint: 'Class 5 Sem-2 English TB & WB',
@@ -74,6 +78,7 @@ const META: Record<
     welcomeLang: 'te-IN',
     emoji: '🔢',
     accent: 'from-[#7c163a]/90 via-[#b32859]/80 to-[#e45c8a]/75',
+    cardStrip: 'from-[#fdebf2] to-[#fff7fa]',
     tbBar: 'bg-[#ffc4da]',
     wbBar: 'bg-[#ffe082]',
     batchHint: 'Class 5 Sem-2 Maths TB & WB',
@@ -87,6 +92,7 @@ const META: Record<
     welcomeLang: 'te-IN',
     emoji: '🌿',
     accent: 'from-[#0b4f4a]/90 via-[#0f766e]/80 to-[#14b8a6]/75',
+    cardStrip: 'from-[#e4f7f4] to-[#f4fcfb]',
     tbBar: 'bg-[#9ef0e7]',
     wbBar: 'bg-[#ffe082]',
     batchHint: 'Class 5 Sem-2 EVS TB & WB',
@@ -341,8 +347,8 @@ export const SubjectHubView: React.FC<SubjectHubViewProps> = ({
             )}
           </section>
         ) : (
-          <section className="grid grid-cols-1 gap-3">
-            {semLessons.map((lesson) => {
+          <section className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {semLessons.map((lesson, idx) => {
               const tbLesson = getTextbookLesson(lesson.id);
               const tbTotal = tbLesson ? getTextbookStepCount(lesson.id) : 0;
               const tbDone = tbLesson
@@ -355,62 +361,83 @@ export const SubjectHubView: React.FC<SubjectHubViewProps> = ({
               const wbComplete = lDone >= lTotal && lTotal > 0;
               const tbComplete = tbTotal > 0 && tbDone >= tbTotal;
               const level = levels[lesson.id];
+              const coverUrl = getLessonCoverUrl(lesson.id, subject);
 
               return (
                 <article
                   key={lesson.id}
-                  className="rounded-[22px] border-2 border-[#cbe4d4] bg-white p-4 shadow-[0_3px_12px_rgba(27,122,69,0.08)] space-y-3"
+                  className="flex flex-col overflow-hidden rounded-[22px] border-2 border-[#cbe4d4] bg-white shadow-[0_3px_12px_rgba(27,122,69,0.08)]"
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-                      <span className="text-[#1b7a45]">
-                        {lesson.number} · {lesson.focusBadge}
+                  {/* Real AP SCERT textbook cover preview */}
+                  <div
+                    className={`relative h-44 w-full bg-gradient-to-b ${m.cardStrip} p-2 flex items-center justify-center border-b border-[#edf3ef]`}
+                  >
+                    <img
+                      src={coverUrl}
+                      alt={`${lesson.number} ${lesson.title}`}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full rounded-2xl bg-white object-contain p-1 shadow-xs"
+                    />
+                    <span className="absolute top-3 left-3 inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-[#1b7a45] px-2 text-xs font-extrabold text-white shadow-sm tabular-nums">
+                      {idx + 1}
+                    </span>
+                    <span className="absolute top-3 right-3 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-extrabold text-[#2b5240] shadow-xs whitespace-nowrap">
+                      {lesson.month}
+                    </span>
+                    {level && (
+                      <span
+                        title={level}
+                        aria-label={`Self check: ${level}`}
+                        className="absolute bottom-3 right-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#dcece2] bg-white/95 text-base shadow-sm"
+                      >
+                        {LEVEL_EMOJI[level]}
                       </span>
-                      <span className="flex items-center gap-1.5 text-[#5a7568] whitespace-nowrap">
-                        {level && (
-                          <span title={level} aria-label={`Self check: ${level}`}>
-                            {LEVEL_EMOJI[level]}
-                          </span>
-                        )}
-                        <span>{lesson.month}</span>
-                      </span>
-                    </div>
-                    <h3 className="mt-1 text-lg font-extrabold text-[#17302b] leading-snug">
-                      <BiText text={lesson.title} inline />
-                    </h3>
-                    <p className="mt-0.5 text-xs text-[#4f6a5c] line-clamp-2">
-                      <BiText text={tbLesson ? tbLesson.subtitle : lesson.subtitle} inline />
-                    </p>
+                    )}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => onSelectLesson(lesson, tbLesson ? 'tb' : 'wb')}
-                      className="flex min-h-[48px] items-center justify-between gap-2 rounded-xl bg-[#2466a8] px-3 py-2 text-left text-white shadow-[0_3px_0_#164473] hover:bg-[#1e5791] active:translate-y-0.5 active:shadow-none transition cursor-pointer"
-                    >
-                      <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold whitespace-nowrap">
-                        <BookOpen className="h-4 w-4 shrink-0" />
-                        <span>Text Book</span>
-                      </span>
-                      <span className="text-[11px] font-extrabold tabular-nums text-white/95 whitespace-nowrap">
-                        {tbTotal > 0 ? `${tbDone}/${tbTotal}${tbComplete ? ' ✅' : ''}` : 'Open'}
-                      </span>
-                    </button>
+                  <div className="flex flex-1 flex-col justify-between p-3.5 space-y-3">
+                    <div>
+                      <p className="text-[11px] font-bold text-[#1b7a45]">
+                        {lesson.number} · {lesson.focusBadge}
+                      </p>
+                      <h3 className="mt-1 text-base sm:text-lg font-extrabold text-[#17302b] leading-snug">
+                        <BiText text={lesson.title} inline />
+                      </h3>
+                      <p className="mt-0.5 text-xs text-[#4f6a5c] line-clamp-2">
+                        <BiText text={tbLesson ? tbLesson.subtitle : lesson.subtitle} inline />
+                      </p>
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onSelectLesson(lesson, 'wb')}
-                      className="flex min-h-[48px] items-center justify-between gap-2 rounded-xl bg-[#1b7a45] px-3 py-2 text-left text-white shadow-[0_3px_0_#11522e] hover:bg-[#156337] active:translate-y-0.5 active:shadow-none transition cursor-pointer"
-                    >
-                      <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold whitespace-nowrap">
-                        <PencilLine className="h-4 w-4 shrink-0" />
-                        <span>Work Book</span>
-                      </span>
-                      <span className="text-[11px] font-extrabold tabular-nums text-white/95 whitespace-nowrap">
-                        {lDone}/{lTotal} {wbComplete ? '✅' : '⭐'}
-                      </span>
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onSelectLesson(lesson, tbLesson ? 'tb' : 'wb')}
+                        className="flex min-h-[48px] items-center justify-between gap-1.5 rounded-xl bg-[#2466a8] px-2.5 py-2 text-left text-white shadow-[0_3px_0_#164473] hover:bg-[#1e5791] active:translate-y-0.5 active:shadow-none transition cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-1 text-xs font-extrabold whitespace-nowrap">
+                          <BookOpen className="h-4 w-4 shrink-0" />
+                          <span>Text Book</span>
+                        </span>
+                        <span className="text-[11px] font-extrabold tabular-nums text-white/95 whitespace-nowrap">
+                          {tbTotal > 0 ? `${tbDone}/${tbTotal}${tbComplete ? ' ✅' : ''}` : 'Open'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onSelectLesson(lesson, 'wb')}
+                        className="flex min-h-[48px] items-center justify-between gap-1.5 rounded-xl bg-[#1b7a45] px-2.5 py-2 text-left text-white shadow-[0_3px_0_#11522e] hover:bg-[#156337] active:translate-y-0.5 active:shadow-none transition cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-1 text-xs font-extrabold whitespace-nowrap">
+                          <PencilLine className="h-4 w-4 shrink-0" />
+                          <span>Work Book</span>
+                        </span>
+                        <span className="text-[11px] font-extrabold tabular-nums text-white/95 whitespace-nowrap">
+                          {lDone}/{lTotal} {wbComplete ? '✅' : '⭐'}
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 </article>
               );
