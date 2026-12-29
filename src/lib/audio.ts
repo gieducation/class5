@@ -130,22 +130,97 @@ export function getTtsRateFor(rate: SpeechRate): number {
 const CHUNK_GAP_MS = 240;
 
 function normalizeSpeechText(text: string, lang: 'te-IN' | 'en-IN'): string {
+  const isTe = lang.startsWith('te');
+  const isMathDateQuestion =
+    /leap|birthday|born|passed away|lived|years?|లీపు|పుట్టినరోజు|జీవితకాలం/i.test(text);
+
   let cleaned = text
+    // Strip decorative emojis & pictographs so TTS never reads emoji names.
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '')
+    // Strip poetic section markers and dandas.
     .replace(/॥[^॥]*॥/g, '. ')
     .replace(/[।॥]/g, '. ')
-    .replace(/\s*\/\s*/g, ', ')
-    .replace(/\s*·\s*/g, ', ');
+    // Strip parenthesized page references (TB/WB/Page/Pages/p./pp./పేజీ/పేజీలు/పే.).
+    .replace(
+      /\(\s*(?:(?:TB|WB)\s*)?(?:pages?|pp?\.?|పేజీలు|పేజీ|పే\.?)\s*\d[\d\s–—,-]*(?:(?:[·,;]|and)\s*(?:(?:TB|WB)\s*)?(?:pages?|pp?\.?|పేజీలు|పేజీ|పే\.?)?\s*\d[\d\s–—,-]*)*\s*\)/gi,
+      ''
+    )
+    // Strip parenthesized bare TB/WB ranges like (TB 2–39 · WB 2–18).
+    .replace(
+      /\(\s*(?:TB|WB)\s+\d[\d\s–—,-]*(?:·\s*(?:TB|WB)\s+\d[\d\s–—,-]*)?\s*\)/gi,
+      ''
+    )
+    // Strip bare page refs like "WB p. 85", "TB 186–207 · WB 68–85", "pp. 98–99".
+    .replace(
+      /(?:^|[\s·—–-])(?:TB|WB)\s*(?:pages?|pp?\.?|పేజీలు|పేజీ|పే\.?)?\s*\d+(?:\s*[–—-]\s*\d+)?/gi,
+      ' '
+    )
+    .replace(/\b(?:pages?|pp\.)\s*\d+(?:\s*[–—-]\s*\d+)?/gi, '')
+    .replace(/(?:పేజీలు|పేజీ)\s*\d+(?:\s*[–—-]\s*\d+)?/g, '')
+    // Strip AP SCERT outcome codes & Roman sub-part tags like (CG1), (LO2), (II).
+    .replace(/\(\s*(?:CG|LO)\s*\d+[a-z]?\s*\)/gi, '')
+    .replace(
+      /\(\s*(?:I|II|III|IV|V|VI|VII|VIII|IX|X)(?:\s*&\s*(?:I|II|III|IV|V|VI|VII|VIII|IX|X))?\s*\)/g,
+      ''
+    )
+    // Strip worksheet / check point / exercise code prefixes while keeping the topic title.
+    .replace(
+      /^\s*(?:Worksheet\s+\d+(?:\.\d+)?|సాధనపత్రం\s*\d+|Check\s*Point\s*[–—-]\s*\d+)\s*(?:[·:—–-]\s*)?/i,
+      ''
+    )
+    .replace(/^\s*Ex-\d+\s*Q\d+\s*[:.)-]?\s*/i, '')
+    .replace(/^\s*Q\s*\d+\s*[:.)]\s*/i, '')
+    .replace(/\bActivity\s+\d+\s*[:·—–-]\s*/gi, '')
+    .replace(/\s*&\s*Activity\s+\d+/gi, '');
 
-  if (lang.startsWith('te')) {
+  // Strip parenthesized lifespan dates (e.g. poet/author bios) while keeping Maths leap-year question dates.
+  if (!isMathDateQuestion) {
+    cleaned = cleaned
+      .replace(/\(\s*\d{1,2}[-/]\d{1,2}[-/]\d{4}\s*[–—-]\s*\d{1,2}[-/]\d{1,2}[-/]\d{4}\s*\)/g, '')
+      .replace(
+        /\(\s*\d{1,2}\s+[A-Za-z]+\s+\d{4}\s*[–—-]\s*\d{1,2}\s+[A-Za-z]+\s+\d{4}\s*\)/g,
+        ''
+      )
+      .replace(/\(\s*\d{4}\s*[–—-]\s*\d{4}\s*\)/g, '');
+  }
+
+  // Fill-in-the-blanks: read aloud clearly as "blank" / "ఖాళీ"; ellipses become a calm pause.
+  cleaned = cleaned
+    .replace(/_{2,}/g, isTe ? ' ఖాళీ ' : ' blank ')
+    .replace(/…|\.{3,}/g, ', ');
+
+  // Clean arrows, bullets, pipes, slashes, and spaced title dashes into natural pauses.
+  cleaned = cleaned
+    .replace(/\s*[/|·•→←↔⇒]\s*/g, ', ')
+    .replace(/\s+[–—]\s+/g, ', ')
+    .replace(/\s+&\s+/g, isTe ? ' మరియు ' : ' and ');
+
+  // Verbalize math symbols cleanly (true minus sign U+2212 only so Telugu titles aren't read as "minus").
+  if (isTe) {
     cleaned = cleaned
       .replace(/\+/g, ' ప్లస్ ')
-      .replace(/[−–]/g, ' మైనస్ ')
+      .replace(/−/g, ' మైనస్ ')
       .replace(/×/g, ' ఇంటూ ')
       .replace(/÷/g, ' భాగించు ')
       .replace(/=/g, ' సమానం ');
+  } else {
+    cleaned = cleaned
+      .replace(/\+/g, ' plus ')
+      .replace(/−/g, ' minus ')
+      .replace(/×/g, ' times ')
+      .replace(/÷/g, ' divided by ')
+      .replace(/=/g, ' equals ');
   }
 
-  return cleaned.replace(/\s+/g, ' ').trim();
+  return cleaned
+    .replace(/\(\s*\)|\[\s*\]/g, '')
+    .replace(/\s+([,.;:!?])/g, '$1')
+    .replace(/([,;:])\s*([,;:])+/g, '$1')
+    .replace(/,\s*\./g, '.')
+    .replace(/^\s*[,;:.·—–-]+\s*/, '')
+    .replace(/\s*[·—–-]+\s*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export interface SpeechSnapshot {
@@ -468,6 +543,12 @@ function speakChunkAt(index: number, activeSession: number): void {
     return;
   }
 
+  const spoken = normalizeSpeechText(chunks[index], currentLang);
+  if (!spoken) {
+    speakChunkAt(index + 1, activeSession);
+    return;
+  }
+
   const synth = window.speechSynthesis;
   const match = getBestVoice(currentLang);
   currentChunk = index;
@@ -483,7 +564,6 @@ function speakChunkAt(index: number, activeSession: number): void {
   });
 
   try {
-    const spoken = normalizeSpeechText(chunks[index], currentLang);
     const utter = new SpeechSynthesisUtterance(spoken);
     utter.lang = match ? match.lang : currentLang;
     if (match) utter.voice = match;
