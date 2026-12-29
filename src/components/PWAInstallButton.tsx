@@ -142,7 +142,11 @@ export const PWAShareButton: React.FC<{iconOnly?: boolean}> = ({iconOnly = false
   const handleShare = async () => {
     try {
       if (navigator.share) {
-        await navigator.share({title: `${BRAND.appName} — ${BRAND.appSubtitle}`, url: shareUrl});
+        await navigator.share({
+          title: `${BRAND.appName} — ${BRAND.appSubtitle}`,
+          text: `${BRAND.schoolName} offline-first PWA for AP SCERT Class 5 (తెలుగు, English, Maths, EVS) Textbook and Workbook.`,
+          url: shareUrl,
+        });
         return;
       }
     } catch (error) {
