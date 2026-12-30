@@ -15,7 +15,7 @@ export const SCHOOL_CONFIG = {
   headmasterName: 'శ్రీ వేగేశ్న శ్రీనివాస రాజు',
   headmasterSubtitle: 'వారి మార్గదర్శకంలో',
   /** Main public app link used by Header Share and "Share App with Friend" in the Profile tab */
-  appShareUrl: 'https://gieducation.github.io/class5/',
+  appShareUrl: 'https://gieducationclass5.pages.dev/',
   /** School social media links (shown in the Home screen ribbon) */
   social: {
     whatsapp: 'https://api.whatsapp.com/send/?phone=919666766688',

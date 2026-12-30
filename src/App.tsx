@@ -4,7 +4,7 @@ import {SuriSubbuGuide} from './features/guide/SuriSubbuGuide';
 import {BooksShelfView} from './components/BooksShelfView';
 import {OfflineIndicator} from './components/OfflineIndicator';
 import {PWAInstallButton, PWAShareButton} from './components/PWAInstallButton';
-import {TeluguVoiceGuideModal} from './components/TeluguVoiceGuideModal';
+import {getVoiceBannerText, TeluguVoiceGuideModal} from './components/TeluguVoiceGuideModal';
 import {BrandCompactFooter, SignatureFooter} from './components/brand/SignatureFooter';
 import {SplashScreen} from './components/brand/SplashScreen';
 import {ENGLISH_LESSONS, ENGLISH_MISCONCEPTIONS} from './data/english';
@@ -562,9 +562,7 @@ export default function App() {
         <div className="flex items-start justify-between gap-2 rounded-2xl border border-[#f0c766] bg-[#fff8dc] px-3.5 py-2.5 text-xs font-bold text-[#6b4700] shadow-sm">
           <div className="min-w-0 space-y-1.5">
             <span className="block leading-relaxed">
-              తెలుగు వాయిస్ కోసం:{' '}
-              <strong>Settings → Text-to-speech → Google → Install voice data → తెలుగు</strong>{' '}
-              ఇన్‌స్టాల్ చేయండి.
+              {getVoiceBannerText()}
             </span>
             <button
               type="button"

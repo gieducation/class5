@@ -2,11 +2,13 @@ import {Square, Volume2, X} from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
 import {useSpeechState} from '../hooks/useSpeechState';
 import {
+  cycleSpeechRate,
   getSpeechSnapshot,
   isAppMuted,
   playChime,
   speakText,
   stopSpeech,
+  type SpeechRate,
 } from '../lib/audio';
 import {BRAND} from '../lib/brand';
 import type {SubjectId} from '../types/curriculum';
@@ -22,27 +24,42 @@ const GUIDE_LINES: Record<BooksGuidePage, {lang: 'te-IN' | 'en-IN'; suri: string
   telugu: {
     lang: 'te-IN',
     suri: 'ఇది మన 5వ తరగతి తెలుగు లోగిలి! కథలు, గేయాల కోసం నీలం “చదవండి”, ఆటల కోసం ఆకుపచ్చ “ఆడండి ⭐” నొక్కండి.',
-    subbu: 'స్పీకర్ నొక్కి పంక్తి మెరుస్తూ చదువుతుండగా వినండి! వేగం బటన్‌తో 🐢 నెమ్మది / ▶ సాధారణం / 🐇 వేగం మార్చుకోవచ్చు.',
+    subbu: 'చిన్న స్పీకర్ బటన్ నొక్కి మెరుస్తున్న పంక్తిని చూస్తూ వినండి! పక్కనున్న వేగం బటన్‌తో 🐢 నెమ్మది / ▶ సాధారణం / 🐇 వేగం మార్చుకోవచ్చు.',
   },
   english: {
     lang: 'en-IN',
     suri: 'Welcome to Class 5 English! Tap Blue “Read” for stories and poems, or Green “Play ⭐” for fun games.',
-    subbu: 'Tap the speaker to hear and follow each glowing line, and tap the speed chip for 🐢 Slow / ▶ Normal / 🐇 Fast!',
+    subbu: 'Tap the compact speaker to follow each highlighted line, and tap the speed chip for 🐢 Slow / ▶ Normal / 🐇 Fast!',
   },
   maths: {
     lang: 'te-IN',
     suri: 'ఇది మన 5వ తరగతి గణిత ప్రపంచం! నీలం “చదవండి” తో లెక్కలు చదివి, ఆకుపచ్చ “ఆడండి ⭐” తో ప్రాక్టీస్ చేయి.',
-    subbu: 'స్పీకర్ నొక్కి మెరుస్తున్న వరుసను చూస్తూ వినండి! పక్కనున్న వేగం బటన్‌తో 🐢 / ▶ / 🐇 మార్చుకోవచ్చు.',
+    subbu: 'చిన్న స్పీకర్ నొక్కి మెరుస్తున్న వరుసను చూస్తూ వినండి! పక్కనున్న వేగం బటన్‌తో 🐢 నెమ్మది / ▶ సాధారణం / 🐇 వేగం మార్చుకోవచ్చు.',
   },
   evs: {
     lang: 'te-IN',
     suri: 'ఇది మన పరిసరాల విజ్ఞానం ప్రపంచం! ప్రకృతి, ఆరోగ్యం గురించి నీలం “చదవండి” మరియు ఆకుపచ్చ “ఆడండి ⭐” తో నేర్చుకో.',
-    subbu: 'వాయిస్ బార్‌లో 🐢 నెమ్మది / ▶ సాధారణం / 🐇 వేగం ఎంచుకో. పై Sem బటన్‌లో పోస్టర్లు కూడా ఉన్నాయి!',
+    subbu: 'చిన్న స్పీకర్ పక్కన 🐢 నెమ్మది / ▶ సాధారణం / 🐇 వేగం ఎంచుకో. పై Sem బటన్‌లో పోస్టర్లు కూడా ఉన్నాయి!',
   },
   lesson: {
     lang: 'te-IN',
     suri: 'చదవడానికి చిన్న స్పీకర్ బటన్ నొక్కండి! 🐢 నెమ్మది, ▶ సాధారణం, 🐇 వేగం మార్చుకుని స్పష్టంగా వినండి.',
-    subbu: 'స్పీకర్ నొక్కితే పంక్తులు మెరుస్తూ చదువుతుంది! అయ్యాక “ఆడండి ⭐” లో ఆటలు ఆడి బంగారు నక్షత్రాలు గెలుచుకో.',
+    subbu: 'స్పీకర్ నొక్కితే పంక్తులు మరియు వరుసలు మెరుస్తూ చదువుతుంది! అయ్యాక “ఆడండి ⭐” లో ఆటలు ఆడి బంగారు నక్షత్రాలు గెలుచుకో.',
+  },
+};
+
+const SPEED_CHIPS: Record<SpeechRate, {label: string; cls: string}> = {
+  0.5: {
+    label: '🐢 నెమ్మది',
+    cls: 'border-[#9ec8eb] bg-[#edf6ff] text-[#184f80]',
+  },
+  1: {
+    label: '▶ సాధారణం',
+    cls: 'border-[#d9b363] bg-[#fff9e6] text-[#5c3e00]',
+  },
+  1.5: {
+    label: '🐇 వేగం',
+    cls: 'border-[#b9dfc6] bg-[#eefaf2] text-[#145a32]',
   },
 };
 
@@ -69,7 +86,7 @@ interface BooksSuriGuideProps {
   onToast?: (msg: string) => void;
 }
 
-export const BooksSuriGuide: React.FC<BooksSuriGuideProps> = ({page, onToast}) => {
+export const BooksSuriGuide: React.FC<BooksSuriGuideProps> = ({page}) => {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<Point>(initialPos);
   const moved = useRef(false);
@@ -80,13 +97,13 @@ export const BooksSuriGuide: React.FC<BooksSuriGuideProps> = ({page, onToast}) =
   const sourceId = `books-suri-guide-${page}`;
   const isActive = speech.sourceId === sourceId && speech.status !== 'idle';
   const tip = GUIDE_LINES[page];
-  const notify = onToast ?? emitGlobalToast;
+  const speedChip = SPEED_CHIPS[speech.rate] ?? SPEED_CHIPS[1];
 
   useEffect(() => {
     setOpen(false);
     if (!moved.current) setPos(initialPos());
     return () => {
-      if (getSpeechSnapshot().sourceId === sourceId) {
+      if (getSpeechSnapshot()?.sourceId === sourceId) {
         stopSpeech();
       }
     };
@@ -97,7 +114,7 @@ export const BooksSuriGuide: React.FC<BooksSuriGuideProps> = ({page, onToast}) =
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpen(false);
-        if (getSpeechSnapshot().sourceId === sourceId) stopSpeech();
+        if (getSpeechSnapshot()?.sourceId === sourceId) stopSpeech();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -111,7 +128,7 @@ export const BooksSuriGuide: React.FC<BooksSuriGuideProps> = ({page, onToast}) =
   }, []);
 
   const handleClose = () => {
-    if (getSpeechSnapshot().sourceId === sourceId) stopSpeech();
+    if (getSpeechSnapshot()?.sourceId === sourceId) stopSpeech();
     setOpen(false);
   };
 
@@ -121,15 +138,20 @@ export const BooksSuriGuide: React.FC<BooksSuriGuideProps> = ({page, onToast}) =
       return;
     }
     if (isAppMuted()) {
-      notify(tip.lang === 'en-IN' ? '🔇 Turn on the speaker button first!' : '🔇 ముందుగా పైనున్న స్పీకర్ ఆన్ చేయండి!');
-      emitGlobalToast('🔇 స్పీకర్ ఆన్ చేయండి');
-      if (typeof window !== 'undefined') window.dispatchEvent(new Event('dmb-sound-muted'));
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('dmb-sound-muted'));
+      emitGlobalToast('🔇 శబ్దం ఆఫ్‌లో ఉంది. పైన ఉన్న స్పీకర్ ఆన్ చేయండి.');
       return;
     }
-    speakText(`${tip.suri}\n\n${tip.subbu}`, tip.lang, notify, {
+    speakText(`${tip.suri}\n\n${tip.subbu}`, tip.lang, emitGlobalToast, {
       sourceId,
       toggle: true,
     });
+  };
+
+  const handleSpeedCycle = () => {
+    const next = cycleSpeechRate();
+    playChime('tap');
+    emitGlobalToast(SPEED_CHIPS[next].label);
   };
 
   return (
@@ -161,7 +183,7 @@ export const BooksSuriGuide: React.FC<BooksSuriGuideProps> = ({page, onToast}) =
             setPos((p) =>
               clamp({
                 ...p,
-                x: p.x + SIZE / 2 < window.innerWidth / 2 ? 8 : window.innerWidth - SIZE - 8,
+                x: p.x + SIZE / 2 < window.innerWidth / 2 ? 6 : window.innerWidth - SIZE - 6,
               }),
             );
           }
@@ -180,8 +202,8 @@ export const BooksSuriGuide: React.FC<BooksSuriGuideProps> = ({page, onToast}) =
           setOpen(true);
         }}
         aria-label="సూరి సుబ్బు సహాయం — నొక్కండి లేదా జరపండి"
-        title="సూరి సుబ్బు సహాయం (జరపవచ్చు)"
-        className="fixed z-40 cursor-grab overflow-hidden rounded-full border-[3px] border-[#d9aa45] bg-[#fff5d9] shadow-[0_4px_14px_rgba(25,76,48,0.32)] hover:scale-105 active:scale-95 active:cursor-grabbing transition-transform"
+        title="సూరి సుబ్బు సహాయం — నొక్కండి లేదా జరపండి"
+        className="fixed z-40 cursor-grab overflow-hidden rounded-full border-[3px] border-[#d9aa45] bg-[#fff5d9] shadow-[0_4px_14px_rgba(25,76,48,0.3)] active:cursor-grabbing"
       >
         <img
           src={BRAND.suriSubbuImg}
@@ -194,7 +216,7 @@ export const BooksSuriGuide: React.FC<BooksSuriGuideProps> = ({page, onToast}) =
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3"
           onClick={handleClose}
         >
           <section
@@ -202,63 +224,56 @@ export const BooksSuriGuide: React.FC<BooksSuriGuideProps> = ({page, onToast}) =
             aria-modal="true"
             aria-label="సూరి సుబ్బు సహాయం"
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[85dvh] w-full max-w-[380px] overflow-y-auto rounded-[28px] border-2 border-[#d9b363] bg-gradient-to-b from-[#fff7df] to-white p-4 text-[#17302b] shadow-2xl animate-pop-in space-y-3"
+            className="max-h-[85dvh] w-full max-w-[360px] overflow-y-auto rounded-[28px] border-2 border-[#d9b363] bg-gradient-to-b from-[#fff7df] to-white p-4 text-[#17302b] shadow-xl"
           >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-extrabold text-[#1b7a45]">సూరి · సుబ్బు సహాయం</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="font-extrabold text-[#1b7a45]">సూరి · సుబ్బు సహాయం</h2>
               <button
                 type="button"
                 autoFocus
                 onClick={handleClose}
                 aria-label="మూసివేయి"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#2b5240] hover:bg-[#e6f4ea] transition cursor-pointer"
+                className="rounded-full bg-white p-2 cursor-pointer"
               >
-                <X className="h-5 w-5" />
+                <X size={20} />
               </button>
             </div>
 
-            <div className="space-y-2.5">
-              <div className="flex items-start gap-2.5 rounded-2xl border border-[#d5e8d8] bg-[#f0f9f2] p-3">
-                <img
-                  src={BRAND.suriImg}
-                  alt="సూరి"
-                  referrerPolicy="no-referrer"
-                  className="h-12 w-12 shrink-0 rounded-full border-2 border-[#7ac796] bg-white object-cover"
-                />
-                <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#1b7a45]">సూరి</p>
-                  <p className="mt-0.5 text-sm font-semibold leading-relaxed">{tip.suri}</p>
-                </div>
+            <img
+              src={BRAND.suriSubbuImg}
+              alt="సూరి మరియు సుబ్బు"
+              referrerPolicy="no-referrer"
+              className="mx-auto my-2 h-24 w-32 object-contain"
+            />
+
+            <div className="space-y-2">
+              <div className="rounded-2xl border border-[#d5e8d8] bg-[#f0f9f2] p-3">
+                <p className="text-xs font-extrabold text-[#1b7a45]">సూరి</p>
+                <p className="mt-1 text-sm font-semibold leading-relaxed">{tip.suri}</p>
               </div>
-              <div className="flex items-start gap-2.5 rounded-2xl border border-[#f0d89a] bg-[#fffaf0] p-3">
-                <img
-                  src={BRAND.subbuImg}
-                  alt="సుబ్బు"
-                  referrerPolicy="no-referrer"
-                  className="h-12 w-12 shrink-0 rounded-full border-2 border-[#e6b422] bg-white object-cover"
-                />
-                <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#8a5b00]">సుబ్బు</p>
-                  <p className="mt-0.5 text-sm font-semibold leading-relaxed">{tip.subbu}</p>
-                </div>
+              <div className="rounded-2xl border border-[#d5e8d8] bg-[#f0f9f2] p-3">
+                <p className="text-xs font-extrabold text-[#1b7a45]">సుబ్బు</p>
+                <p className="mt-1 text-sm font-semibold leading-relaxed">{tip.subbu}</p>
               </div>
             </div>
 
-            <div className="flex gap-2">
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSpeedCycle}
+                aria-label={`వేగం ${speedChip.label} — మార్చడానికి నొక్కండి`}
+                title={`వేగం: ${speedChip.label}`}
+                className={`inline-flex shrink-0 items-center justify-center rounded-2xl border-2 px-3 py-3 text-xs font-extrabold whitespace-nowrap active:scale-95 transition cursor-pointer ${speedChip.cls}`}
+              >
+                {speedChip.label}
+              </button>
               <button
                 type="button"
                 onClick={handleSpeak}
-                className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#1b7a45] px-4 py-2.5 text-sm font-extrabold text-white shadow-[0_4px_0_#11522e] active:translate-y-0.5 active:shadow-none transition cursor-pointer"
+                className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#1b7a45] px-4 py-3 font-bold text-white cursor-pointer"
               >
-                {isActive ? <Square className="h-4 w-4 fill-current" /> : <Volume2 className="h-4 w-4" />}
-                <span>{isActive ? 'ఆపండి' : 'వినండి'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleClose}
-                className="inline-flex min-h-[46px] items-center justify-center rounded-2xl border-2 border-[#d9b363] bg-white px-4 py-2.5 text-sm font-extrabold text-[#795719] hover:bg-[#fff6dc] transition cursor-pointer"
-              >
-                మూసివేయి
+                {isActive ? <Square size={18} className="fill-current" /> : <Volume2 size={20} />}
+                <span>{isActive ? 'ఆపండి' : 'విని తెలుసుకోండి'}</span>
               </button>
             </div>
           </section>
