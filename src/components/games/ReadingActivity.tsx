@@ -1,10 +1,12 @@
-import React, {useState} from 'react';
+import React, {useId, useState} from 'react';
 import {useMedium} from '../../hooks/useMedium';
+import {useSpeechState} from '../../hooks/useSpeechState';
 import {playChime} from '../../lib/audio';
 import {assetUrl} from '../../lib/assetUrl';
 import {bi, biPlain, hasBi, splitBi} from '../../lib/bilingual';
 import type {AppLang, ReadingPassage} from '../../types/curriculum';
-import {BiSpeakButton, BiText} from '../BiText';
+import {BiText} from '../BiText';
+import {KidVoiceBar} from '../KidVoiceBar';
 
 interface ReadingActivityProps {
   title: string;
@@ -22,6 +24,10 @@ export const ReadingActivity: React.FC<ReadingActivityProps> = ({
   onToast,
 }) => {
   const {medium} = useMedium();
+  const speech = useSpeechState();
+  const baseId = useId();
+  const primaryId = `${baseId}-read`;
+  const altId = `${baseId}-read-alt`;
   const [answered, setAnswered] = useState<Record<string, boolean>>({});
   const [shake, setShake] = useState<string | null>(null);
 
@@ -30,10 +36,21 @@ export const ReadingActivity: React.FC<ReadingActivityProps> = ({
 
   const combinedSpeakText = isBiPassage
     ? bi(
-        [passage.title, ...passage.lines].map((s) => splitBi(s).en).filter(Boolean).join('. '),
-        [passage.title, ...passage.lines].map((s) => splitBi(s).te).filter(Boolean).join('. '),
+        passage.lines.map((s) => splitBi(s).en).filter(Boolean).join('\n'),
+        passage.lines.map((s) => splitBi(s).te).filter(Boolean).join('\n'),
       )
-    : `${passage.title}. ${passage.lines.join(' ')}`;
+    : passage.lines.join('\n');
+
+  const isReading =
+    speech.status !== 'idle' &&
+    (speech.sourceId === primaryId || speech.sourceId === altId);
+  const activeLineIdx =
+    isReading && speech.chunkCount > 0 && passage.lines.length > 0
+      ? Math.min(
+          passage.lines.length - 1,
+          Math.floor((speech.chunkIndex / speech.chunkCount) * passage.lines.length),
+        )
+      : -1;
 
   const pick = (qid: string, oi: number, correctIdx: number) => {
     if (answered[qid]) return;
@@ -53,16 +70,18 @@ export const ReadingActivity: React.FC<ReadingActivityProps> = ({
 
   return (
     <div className="rounded-[22px] bg-white p-4 shadow-[0_3px_14px_rgba(27,122,69,0.12)] space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="text-lg font-extrabold text-[#1b7a45] min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-lg font-extrabold text-[#1b7a45] min-w-0 flex-1 leading-snug">
           <BiText text={title} />
         </h3>
-        <BiSpeakButton
+        <KidVoiceBar
           text={combinedSpeakText}
-          fallbackLang={lang}
+          lang={lang}
+          sourceId={primaryId}
+          secondarySourceId={altId}
+          labelEn="Read"
+          labelTe="వినండి"
           onToast={onToast}
-          size="sm"
-          showSpeed
         />
       </div>
 
@@ -78,11 +97,22 @@ export const ReadingActivity: React.FC<ReadingActivityProps> = ({
           />
         )}
         <div className="space-y-1.5 text-sm sm:text-base font-semibold leading-relaxed text-[#17302b]">
-          {passage.lines.map((line, i) => (
-            <p key={i}>
-              <BiText text={line} />
-            </p>
-          ))}
+          {passage.lines.map((line, i) => {
+            const active = i === activeLineIdx;
+            return (
+              <p
+                key={i}
+                className={`rounded-xl px-2.5 py-1.5 transition ${
+                  active
+                    ? 'bg-[#ffefb3] font-bold text-[#4f3300] ring-2 ring-[#e6b422]'
+                    : ''
+                }`}
+              >
+                {active && <span aria-hidden="true" className="mr-1">🔊</span>}
+                <BiText text={line} />
+              </p>
+            );
+          })}
         </div>
       </div>
 

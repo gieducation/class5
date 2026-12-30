@@ -4,9 +4,11 @@ import {BiText} from '../components/BiText';
 import {BooksSuriGuide} from '../components/BooksSuriGuide';
 import {MediumSwitch} from '../components/MediumSwitch';
 import {SpeakButton} from '../components/SpeakButton';
+import {SuriCheerSticker} from '../components/SuriCheerSticker';
 import {BrandCompactFooter} from '../components/brand/SignatureFooter';
 import {getTextbookLesson, getTextbookStepCount} from '../data/textbookIndex';
 import {bi} from '../lib/bilingual';
+import {stripPageRefs} from '../lib/displayText';
 import {getLessonCoverUrl} from '../lib/lessonCovers';
 import {SUBJECT_COVERS} from '../lib/subjectCovers';
 import type {SelfCheckLevel, SemesterId, SubjectId, UnitLesson} from '../types/curriculum';
@@ -40,6 +42,7 @@ const META: Record<
     wbBar: string;
     batchHint: string;
     sourceBook: string;
+    cheer: string;
   }
 > = {
   telugu: {
@@ -55,6 +58,7 @@ const META: Record<
     wbBar: 'bg-[#9df0be]',
     batchHint: 'Class 5 Sem-2 Telugu TB & WB',
     sourceBook: 'AP SCERT Class 5 Sem-2 Telugu TB & WB PDFs',
+    cheer: 'కథలు వినడానికి నీలం “చదవండి”, ఆటల కోసం ఆకుపచ్చ “ఆడండి ⭐” నొక్కండి!',
   },
   english: {
     ribbonTitle: 'English',
@@ -69,6 +73,7 @@ const META: Record<
     wbBar: 'bg-[#ffc83d]',
     batchHint: 'Class 5 Sem-2 English TB & WB',
     sourceBook: 'AP SCERT Class 5 Sem-2 English TB & WB PDFs',
+    cheer: 'Tap Blue “Read” for stories & poems, or Green “Play ⭐” for games!',
   },
   maths: {
     ribbonTitle: 'Maths · గణితం',
@@ -83,6 +88,7 @@ const META: Record<
     wbBar: 'bg-[#ffe082]',
     batchHint: 'Class 5 Sem-2 Maths TB & WB',
     sourceBook: 'AP SCERT Class 5 Sem-2 Maths TB & WB PDFs',
+    cheer: 'లెక్కలు చదవడానికి “చదవండి”, ఆటలతో ప్రాక్టీస్ చేయడానికి “ఆడండి ⭐” నొక్కండి!',
   },
   evs: {
     ribbonTitle: 'EVS',
@@ -97,6 +103,7 @@ const META: Record<
     wbBar: 'bg-[#ffe082]',
     batchHint: 'Class 5 Sem-2 EVS TB & WB',
     sourceBook: 'AP SCERT Class 5 Sem-2 EVS TB & WB PDFs',
+    cheer: 'ప్రకృతి గురించి తెలుసుకోవడానికి “చదవండి”, క్విజ్‌లకు “ఆడండి ⭐” నొక్కండి!',
   },
 };
 
@@ -268,45 +275,65 @@ export const SubjectHubView: React.FC<SubjectHubViewProps> = ({
                 </span>
               </div>
             </div>
+            <div className="pt-1">
+              <SuriCheerSticker message={m.cheer} tone="cheer" compact />
+            </div>
           </div>
         </section>
 
-        {/* 2-Column Semester Switcher right below hero banner */}
+        {/* Always-Visible Chunky 3D Semester Switcher */}
         <div
           role="tablist"
-          aria-label="సెమిస్టర్"
-          className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[#d6e4dc] bg-white p-1.5 shadow-sm"
+          aria-label="సెమిస్టర్ ఎంపిక"
+          className="grid grid-cols-2 gap-1.5 rounded-[22px] border-2 border-[#cde3d5] bg-[#eef8f1] p-1.5 shadow-[0_3px_0_#d4e6da]"
         >
           <button
             type="button"
             role="tab"
             aria-selected={semester === 'sem1'}
             onClick={() => setSemester('sem1')}
-            className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs sm:text-sm font-extrabold transition cursor-pointer whitespace-nowrap ${
+            className={`flex min-h-[48px] min-w-0 items-center justify-between gap-1.5 rounded-2xl px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-extrabold transition cursor-pointer active:translate-y-0.5 ${
               semester === 'sem1'
-                ? 'bg-[#0d734c] text-white shadow-sm'
-                : 'text-[#2b5240] hover:bg-[#eef6f1]'
+                ? 'bg-[#2466a8] text-white shadow-[0_3px_0_#164473]'
+                : 'bg-white text-[#2c4f6e] border border-[#cfe0f0] hover:bg-[#edf5ff]'
             }`}
           >
-            <span>సెమిస్టర్ – 1</span>
-            <span className={`text-[11px] tabular-nums ${semester === 'sem1' ? 'text-white/90' : 'text-[#5a7568]'}`}>
-              ({sem1Count > 0 ? sem1Count : 'త్వరలో'})
+            <span className="truncate">
+              {semester === 'sem1' ? '✅ ' : ''}సెమిస్టర్ – 1
+            </span>
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] sm:text-[11px] font-extrabold tabular-nums whitespace-nowrap ${
+                semester === 'sem1'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[#edf5ff] text-[#2466a8]'
+              }`}
+            >
+              {sem1Count > 0 ? `${sem1Count} పాఠాలు` : 'త్వరలో'}
             </span>
           </button>
+
           <button
             type="button"
             role="tab"
             aria-selected={semester === 'sem2'}
             onClick={() => setSemester('sem2')}
-            className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs sm:text-sm font-extrabold transition cursor-pointer whitespace-nowrap ${
+            className={`flex min-h-[48px] min-w-0 items-center justify-between gap-1.5 rounded-2xl px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-extrabold transition cursor-pointer active:translate-y-0.5 ${
               semester === 'sem2'
-                ? 'bg-[#0d734c] text-white shadow-sm'
-                : 'text-[#2b5240] hover:bg-[#eef6f1]'
+                ? 'bg-[#1b7a45] text-white shadow-[0_3px_0_#11522e]'
+                : 'bg-white text-[#145a32] border border-[#c5e2d0] hover:bg-[#eef8f1]'
             }`}
           >
-            <span>సెమిస్టర్ – 2</span>
-            <span className={`text-[11px] tabular-nums ${semester === 'sem2' ? 'text-white/90' : 'text-[#5a7568]'}`}>
-              ({sem2Count > 0 ? sem2Count : 'ప్రస్తుతం'})
+            <span className="truncate">
+              {semester === 'sem2' ? '✅ ' : ''}సెమిస్టర్ – 2
+            </span>
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] sm:text-[11px] font-extrabold tabular-nums whitespace-nowrap ${
+                semester === 'sem2'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[#e6f4ea] text-[#1b7a45]'
+              }`}
+            >
+              {sem2Count > 0 ? `${sem2Count} పాఠాలు` : 'త్వరలో'}
             </span>
           </button>
         </div>
@@ -366,75 +393,75 @@ export const SubjectHubView: React.FC<SubjectHubViewProps> = ({
               return (
                 <article
                   key={lesson.id}
-                  className="flex flex-col overflow-hidden rounded-[22px] border-2 border-[#cbe4d4] bg-white shadow-[0_3px_12px_rgba(27,122,69,0.08)]"
+                  className="flex flex-col overflow-hidden rounded-[28px] border-2 border-[#cbe4d4] bg-white shadow-[0_5px_0_#bcdbc7]"
                 >
                   {/* Real AP SCERT textbook cover preview */}
                   <div
-                    className={`relative h-44 w-full bg-gradient-to-b ${m.cardStrip} p-2 flex items-center justify-center border-b border-[#edf3ef]`}
+                    className={`relative h-48 w-full bg-gradient-to-b ${m.cardStrip} p-2.5 flex items-center justify-center border-b border-[#edf3ef]`}
                   >
                     <img
                       src={coverUrl}
                       alt={`${lesson.number} ${lesson.title}`}
                       loading="lazy"
                       referrerPolicy="no-referrer"
-                      className="h-full w-full rounded-2xl bg-white object-contain p-1 shadow-xs"
+                      className="h-full w-full rounded-[20px] bg-white object-contain p-1.5 shadow-xs"
                     />
-                    <span className="absolute top-3 left-3 inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-[#1b7a45] px-2 text-xs font-extrabold text-white shadow-sm tabular-nums">
+                    <span className="absolute top-3.5 left-3.5 inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-[#1b7a45] text-sm font-extrabold text-white shadow-md tabular-nums">
                       {idx + 1}
                     </span>
-                    <span className="absolute top-3 right-3 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-extrabold text-[#2b5240] shadow-xs whitespace-nowrap">
+                    <span className="absolute top-3.5 right-3.5 rounded-lg bg-white/95 px-2 py-0.5 text-[11px] font-extrabold text-[#2b5240] shadow-xs whitespace-nowrap">
                       {lesson.month}
                     </span>
                     {level && (
                       <span
                         title={level}
                         aria-label={`Self check: ${level}`}
-                        className="absolute bottom-3 right-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#dcece2] bg-white/95 text-base shadow-sm"
+                        className="absolute bottom-3.5 right-3.5 inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#dcece2] bg-white/95 text-lg shadow-sm"
                       >
                         {LEVEL_EMOJI[level]}
                       </span>
                     )}
                   </div>
 
-                  <div className="flex flex-1 flex-col justify-between p-3.5 space-y-3">
+                  <div className="flex flex-1 flex-col justify-between p-4 space-y-3.5">
                     <div>
-                      <p className="text-[11px] font-bold text-[#1b7a45]">
+                      <p className="text-[11px] font-extrabold text-[#1b7a45]">
                         {lesson.number} · {lesson.focusBadge}
                       </p>
-                      <h3 className="mt-1 text-base sm:text-lg font-extrabold text-[#17302b] leading-snug">
-                        <BiText text={lesson.title} inline />
+                      <h3 className="mt-1 text-lg sm:text-xl font-extrabold text-[#17302b] leading-snug">
+                        <BiText text={stripPageRefs(lesson.title)} inline />
                       </h3>
-                      <p className="mt-0.5 text-xs text-[#4f6a5c] line-clamp-2">
-                        <BiText text={tbLesson ? tbLesson.subtitle : lesson.subtitle} inline />
+                      <p className="mt-1 text-xs font-semibold text-[#4f6a5c] line-clamp-2">
+                        <BiText text={stripPageRefs(tbLesson ? tbLesson.subtitle : lesson.subtitle)} inline />
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
                         onClick={() => onSelectLesson(lesson, tbLesson ? 'tb' : 'wb')}
-                        className="flex min-h-[48px] items-center justify-between gap-1.5 rounded-xl bg-[#2466a8] px-2.5 py-2 text-left text-white shadow-[0_3px_0_#164473] hover:bg-[#1e5791] active:translate-y-0.5 active:shadow-none transition cursor-pointer"
+                        className="flex min-h-[54px] flex-col items-center justify-center rounded-2xl bg-[#2466a8] px-2.5 py-2 text-center text-white shadow-[0_4px_0_#164473] hover:bg-[#1e5791] active:translate-y-0.5 active:shadow-none transition cursor-pointer"
                       >
-                        <span className="inline-flex items-center gap-1 text-xs font-extrabold whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 text-sm font-extrabold leading-tight whitespace-nowrap">
                           <BookOpen className="h-4 w-4 shrink-0" />
-                          <span>Text Book</span>
+                          <span>{subject === 'english' ? 'Read' : 'చదవండి'}</span>
                         </span>
-                        <span className="text-[11px] font-extrabold tabular-nums text-white/95 whitespace-nowrap">
-                          {tbTotal > 0 ? `${tbDone}/${tbTotal}${tbComplete ? ' ✅' : ''}` : 'Open'}
+                        <span className="mt-0.5 text-[10px] font-bold tabular-nums text-white/90 whitespace-nowrap">
+                          Text Book · {tbTotal > 0 ? `${tbDone}/${tbTotal}${tbComplete ? ' ✅' : ''}` : 'Open'}
                         </span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => onSelectLesson(lesson, 'wb')}
-                        className="flex min-h-[48px] items-center justify-between gap-1.5 rounded-xl bg-[#1b7a45] px-2.5 py-2 text-left text-white shadow-[0_3px_0_#11522e] hover:bg-[#156337] active:translate-y-0.5 active:shadow-none transition cursor-pointer"
+                        className="flex min-h-[54px] flex-col items-center justify-center rounded-2xl bg-[#1b7a45] px-2.5 py-2 text-center text-white shadow-[0_4px_0_#11522e] hover:bg-[#156337] active:translate-y-0.5 active:shadow-none transition cursor-pointer"
                       >
-                        <span className="inline-flex items-center gap-1 text-xs font-extrabold whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 text-sm font-extrabold leading-tight whitespace-nowrap">
                           <PencilLine className="h-4 w-4 shrink-0" />
-                          <span>Work Book</span>
+                          <span>{subject === 'english' ? 'Play ⭐' : 'ఆడండి ⭐'}</span>
                         </span>
-                        <span className="text-[11px] font-extrabold tabular-nums text-white/95 whitespace-nowrap">
-                          {lDone}/{lTotal} {wbComplete ? '✅' : '⭐'}
+                        <span className="mt-0.5 text-[10px] font-bold tabular-nums text-white/90 whitespace-nowrap">
+                          Work Book · {lDone}/{lTotal} {wbComplete ? '✅' : ''}
                         </span>
                       </button>
                     </div>

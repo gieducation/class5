@@ -1,13 +1,15 @@
-import {ArrowLeft, BookOpen, ChevronRight, PencilLine} from 'lucide-react';
+import {ArrowLeft, BookOpen, ChevronLeft, ChevronRight, PencilLine} from 'lucide-react';
 import React, {useEffect, useState} from 'react';
 import {TracingCanvas} from '../components/TracingCanvas';
 import {BiSpeakButton, BiText} from '../components/BiText';
 import {BooksSuriGuide} from '../components/BooksSuriGuide';
 import {MediumSwitch} from '../components/MediumSwitch';
 import {SpeakButton} from '../components/SpeakButton';
+import {SuriCheerSticker} from '../components/SuriCheerSticker';
 import {BrandCompactFooter} from '../components/brand/SignatureFooter';
 import {useMedium} from '../hooks/useMedium';
 import {biPlain, biSpeak} from '../lib/bilingual';
+import {stripPageRefs} from '../lib/displayText';
 import {
   NumberBondsGame,
   NumberStripGame,
@@ -82,17 +84,34 @@ export const UnitPlayerView: React.FC<UnitPlayerViewProps> = ({
       ).length
     : 0;
   const lessonStars = lessonTbDone + lessonWbDone;
+  const allWbDone = lesson.steps.length > 0 && lessonWbDone >= lesson.steps.length;
 
   const completeCurrent = () => {
+    const firstTime = !isDone;
     onMarkStepDone(stepKey);
     const useTe = isBilingualSubject ? medium === 'te' : lesson.lang === 'te-IN';
-    onToast(useTe ? 'శభాష్! ⭐ నక్షత్రం గెలిచావు!' : 'Great job! ⭐ Star earned!');
+    if (firstTime) {
+      playChime('star');
+      onToast(useTe ? 'శభాష్! ⭐ నక్షత్రం గెలిచావు!' : 'Great job! ⭐ Star earned!');
+    } else {
+      playChime('tap');
+    }
+  };
+
+  const goBack = () => {
+    if (stepIdx > 0) {
+      setStepIdx((i) => i - 1);
+      setTraceWordIdx(0);
+      window.scrollTo({top: 0, behavior: 'smooth'});
+      playChime('tap');
+    }
   };
 
   const goNext = () => {
     if (stepIdx < lesson.steps.length - 1) {
       setStepIdx((i) => i + 1);
       setTraceWordIdx(0);
+      window.scrollTo({top: 0, behavior: 'smooth'});
       playChime('tap');
     } else {
       onBack();
@@ -108,7 +127,7 @@ export const UnitPlayerView: React.FC<UnitPlayerViewProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-lg font-extrabold text-[#17302b]">
-                  <BiText text={b.title} />
+                  <BiText text={stripPageRefs(b.title)} />
                 </h3>
                 {b.subtitle && (
                   <p className="text-xs font-medium text-[#4f6a5c] mt-0.5">
@@ -178,7 +197,7 @@ export const UnitPlayerView: React.FC<UnitPlayerViewProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-lg font-extrabold text-[#17302b]">
-                  <BiText text={b.title} />
+                  <BiText text={stripPageRefs(b.title)} />
                 </h3>
                 <p className="text-xs font-medium text-[#4f6a5c] mt-0.5">
                   <BiText text={b.instruction} />
@@ -380,10 +399,10 @@ export const UnitPlayerView: React.FC<UnitPlayerViewProps> = ({
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="text-lg font-extrabold text-[#17302b]">{b.title}</h3>
+                <h3 className="text-lg font-extrabold text-[#17302b]">{stripPageRefs(b.title)}</h3>
                 <p className="text-xs font-medium text-[#4f6a5c] mt-0.5">{b.instruction}</p>
               </div>
-              <SpeakButton text={currentWord.text} lang={lesson.lang} size="sm" />
+              <SpeakButton text={currentWord.text} lang={lesson.lang} size="sm" onToast={onToast} />
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -525,7 +544,7 @@ export const UnitPlayerView: React.FC<UnitPlayerViewProps> = ({
           </button>
 
           <h2 className="min-w-0 flex-1 truncate text-center text-sm sm:text-base font-extrabold text-[#17302b]">
-            <BiText text={lesson.title} inline />
+            <BiText text={stripPageRefs(lesson.title)} inline />
           </h2>
 
           <span
@@ -629,29 +648,68 @@ export const UnitPlayerView: React.FC<UnitPlayerViewProps> = ({
                 >
                   <span>{done ? '⭐' : s.emoji}</span>
                   <span>
-                    <BiText text={s.label} inline />
+                    <BiText text={stripPageRefs(s.label)} inline />
                   </span>
                 </button>
               );
             })}
           </div>
 
+          {/* Joyful Completion Banner when all Work Book steps are finished */}
+          {allWbDone && (
+            <SuriCheerSticker
+              message={
+                isBilingualSubject && medium === 'en'
+                  ? 'Hooray! You completed every game in this Work Book!'
+                  : 'అద్భుతం! ఈ వర్క్‌బుక్‌లోని అన్ని ఆటలు పూర్తి చేసి నక్షత్రాలు గెలిచావు!'
+              }
+              tone="celebrate"
+            />
+          )}
+
           {/* Active Game Card */}
-          <section className="rounded-[24px] border-2 border-[#cbe4d4] bg-white p-4 sm:p-5 shadow-[0_3px_14px_rgba(27,122,69,0.08)]">
+          <section className="rounded-[26px] border-2 border-[#cbe4d4] bg-white p-4 sm:p-5 shadow-[0_4px_0_#bcdbc7]">
             {renderBlock()}
 
-            <div className="mt-5 flex items-center justify-between gap-2 border-t border-[#e6f0ea] pt-3.5">
-              <span className="text-xs font-bold text-[#4f6a5c]">
-                {stepIdx + 1} / {lesson.steps.length} {isDone ? '· ⭐ పూర్తి' : ''}
-              </span>
-              <button
-                type="button"
-                onClick={goNext}
-                className="inline-flex items-center gap-1 rounded-xl bg-[#ffc83d] px-4 py-2 text-sm font-extrabold text-[#3c2a00] shadow-[0_3px_0_#d19a11] active:translate-y-0.5 cursor-pointer"
-              >
-                <span>{stepIdx < lesson.steps.length - 1 ? 'తర్వాతి ఆట' : 'పాఠాల జాబితాకు'}</span>
-                <ChevronRight className="h-4 w-4" />
-              </button>
+            <div className="mt-5 space-y-2.5 border-t border-[#e6f0ea] pt-3.5">
+              <div className="flex items-center justify-between text-xs font-extrabold text-[#4f6a5c] tabular-nums">
+                <span>
+                  {stepIdx + 1} / {lesson.steps.length} {isDone ? '· ⭐ పూర్తి' : ''}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={goBack}
+                  disabled={stepIdx === 0}
+                  className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-extrabold text-white transition whitespace-nowrap ${
+                    stepIdx === 0
+                      ? 'bg-[#94b8db] cursor-not-allowed opacity-70'
+                      : 'bg-[#2466a8] shadow-[0_4px_0_#164473] hover:bg-[#1e5791] active:translate-y-0.5 active:shadow-none cursor-pointer'
+                  }`}
+                >
+                  <ChevronLeft className="h-4 w-4 shrink-0" />
+                  <span>{isBilingualSubject && medium === 'en' ? 'Back' : 'వెనక్కి'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={goNext}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#1b7a45] px-4 py-2.5 text-sm font-extrabold text-white shadow-[0_4px_0_#11522e] hover:bg-[#156337] active:translate-y-0.5 active:shadow-none transition cursor-pointer whitespace-nowrap"
+                >
+                  <span>
+                    {stepIdx < lesson.steps.length - 1
+                      ? isBilingualSubject && medium === 'en'
+                        ? 'Next Game'
+                        : 'తర్వాతి ఆట'
+                      : isBilingualSubject && medium === 'en'
+                        ? 'All Lessons'
+                        : 'పాఠాల జాబితాకు'}
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0" />
+                </button>
+              </div>
             </div>
           </section>
 

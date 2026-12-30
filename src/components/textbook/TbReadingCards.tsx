@@ -5,10 +5,13 @@ import {useSpeechState} from '../../hooks/useSpeechState';
 import {assetUrl} from '../../lib/assetUrl';
 import {isSpeechActiveFor, playChime, speakText} from '../../lib/audio';
 import {bi, biPlain, hasBi, splitBi} from '../../lib/bilingual';
+import {stripPageRefs} from '../../lib/displayText';
 import type {AppLang} from '../../types/curriculum';
 import type {TextbookCard} from '../../types/textbook';
 import {BiSpeakButton, BiText} from '../BiText';
+import {KidVoiceBar} from '../KidVoiceBar';
 import {SpeakButton} from '../SpeakButton';
+import {SuriCheerSticker} from '../SuriCheerSticker';
 
 function cleanVerseForSpeech(line: string): string {
   return line
@@ -34,25 +37,46 @@ export const RhymeCard: React.FC<RhymeProps> = ({card, lang, onComplete, isDone,
   const [showOutcomes, setShowOutcomes] = useState(false);
   const speech = useSpeechState();
   const baseId = useId();
+  const poemSourceId = `${baseId}-poem`;
   const isEn = lang === 'en-IN';
-  const poemSpeechText = card.lines.map(cleanVerseForSpeech).filter(Boolean).join('\n');
+  const poemLines = card.lines.map(cleanVerseForSpeech).filter(Boolean);
+  const poemSpeechText = poemLines.join('\n');
+  const isPoemPlaying =
+    speech.status !== 'idle' && speech.sourceId === poemSourceId;
+  const karaokeIdx = isPoemPlaying && speech.chunkCount > 0 ? speech.chunkIndex : -1;
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold text-[#1b7a45]">
-            {isEn ? 'Focus: ' : 'అక్షరాలు: '}
-            {card.focusLetters.join(', ')}
-          </p>
-          <h3 className="text-xl font-extrabold text-[#17302b]">{card.title}</h3>
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-[#1b7a45]">
+              {isEn ? 'Focus: ' : 'అక్షరాలు: '}
+              {card.focusLetters.join(', ')}
+            </p>
+            <h3 className="text-lg sm:text-xl font-extrabold text-[#17302b] leading-snug">
+              {stripPageRefs(card.title)}
+            </h3>
+          </div>
+
+          <KidVoiceBar
+            text={poemSpeechText}
+            lang={lang}
+            sourceId={poemSourceId}
+            labelTe="గేయం వినండి"
+            labelEn="Listen Poem"
+            onToast={onToast}
+          />
         </div>
-        <SpeakButton
-          text={poemSpeechText}
-          lang={lang}
-          onToast={onToast}
-          label={isEn ? 'Listen Poem' : 'గేయం వినండి'}
-          showSpeed
+
+        <SuriCheerSticker
+          message={
+            isEn
+              ? 'Follow the glowing line as I sing, or tap any line!'
+              : 'మెరుస్తున్న పంక్తిని చూస్తూ వినండి! ఏ పంక్తినైనా నొక్కి మళ్ళీ వినవచ్చు.'
+          }
+          tone="cheer"
+          compact
         />
       </div>
 
@@ -75,12 +99,14 @@ export const RhymeCard: React.FC<RhymeProps> = ({card, lang, onComplete, isDone,
         )}
       </div>
 
-      {/* Rhyme verses */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 rounded-2xl border border-[#eadfbe] bg-[#fffdf7] p-4">
+      {/* Rhyme verses with live karaoke highlight */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 rounded-2xl border-2 border-[#eadfbe] bg-[#fffdf7] p-4">
         {card.lines.map((line, idx) => {
           const cleaned = cleanVerseForSpeech(line);
           const lineSourceId = `${baseId}-line-${idx}`;
-          const active = isSpeechActiveFor(speech, lineSourceId, cleaned, lang);
+          const lineActive = isSpeechActiveFor(speech, lineSourceId, cleaned, lang);
+          const karaokeActive = karaokeIdx >= 0 && idx === karaokeIdx;
+          const active = lineActive || karaokeActive;
           return (
             <button
               key={idx}
@@ -92,12 +118,13 @@ export const RhymeCard: React.FC<RhymeProps> = ({card, lang, onComplete, isDone,
                   speakText(cleaned, lang, onToast, {sourceId: lineSourceId, toggle: true});
                 }
               }}
-              className={`text-left rounded-xl px-2.5 py-1.5 text-sm sm:text-base font-bold transition cursor-pointer min-h-[40px] ${
+              className={`text-left rounded-xl px-2.5 py-2 text-sm sm:text-base font-bold transition cursor-pointer min-h-[42px] ${
                 active
-                  ? 'bg-[#fff3cc] text-[#5a3b00] ring-2 ring-[#e6b422]/60'
+                  ? 'bg-[#ffefb3] text-[#4f3300] ring-2 ring-[#e6b422] shadow-xs'
                   : 'text-[#17302b] hover:bg-[#fff3cc] active:scale-[0.99]'
               }`}
             >
+              {karaokeActive && <span aria-hidden="true" className="mr-1">🔊</span>}
               {line}
             </button>
           );
@@ -147,17 +174,33 @@ export const ListenStoryCard: React.FC<ListenStoryProps> = ({
   onToast,
 }) => {
   const {medium} = useMedium();
+  const speech = useSpeechState();
+  const baseId = useId();
+  const storySourceId = `${baseId}-story`;
+  const storyAltSourceId = `${baseId}-story-alt`;
   const [answers, setAnswers] = useState<Record<string, number>>({});
 
-  const allItems = [...card.prompts, ...(card.story ?? [])];
+  const storyLines = card.story ?? [];
+  const allItems = [...card.prompts, ...storyLines];
   const anyBi = allItems.some((s) => hasBi(s));
-  const combinedEn = allItems.map((s) => splitBi(s).en).filter(Boolean).join(' ');
-  const combinedTe = allItems.map((s) => splitBi(s).te).filter(Boolean).join(' ');
-  const combinedBi = anyBi && combinedTe ? bi(combinedEn, combinedTe) : allItems.join(' ');
+  const combinedEn = allItems.map((s) => splitBi(s).en).filter(Boolean).join('\n');
+  const combinedTe = allItems.map((s) => splitBi(s).te).filter(Boolean).join('\n');
+  const combinedBi = anyBi && combinedTe ? bi(combinedEn, combinedTe) : allItems.join('\n');
 
-  const storyEn = (card.story ?? []).map((s) => splitBi(s).en).filter(Boolean).join(' ');
-  const storyTe = (card.story ?? []).map((s) => splitBi(s).te).filter(Boolean).join(' ');
-  const storyBi = (card.story ?? []).some((s) => hasBi(s)) && storyTe ? bi(storyEn, storyTe) : (card.story ?? []).join(' ');
+  const storyEn = storyLines.map((s) => splitBi(s).en).filter(Boolean).join('\n');
+  const storyTe = storyLines.map((s) => splitBi(s).te).filter(Boolean).join('\n');
+  const storyBi = storyLines.some((s) => hasBi(s)) && storyTe ? bi(storyEn, storyTe) : storyLines.join('\n');
+
+  const isStoryReading =
+    speech.status !== 'idle' &&
+    (speech.sourceId === storySourceId || speech.sourceId === storyAltSourceId);
+  const karaokeStoryIdx =
+    isStoryReading && speech.chunkCount > 0 && storyLines.length > 0
+      ? Math.min(
+          storyLines.length - 1,
+          Math.floor((speech.chunkIndex / speech.chunkCount) * storyLines.length),
+        )
+      : -1;
 
   const handleSelect = (qId: string, idx: number, correctIdx: number) => {
     setAnswers((prev) => ({...prev, [qId]: idx}));
@@ -172,16 +215,31 @@ export const ListenStoryCard: React.FC<ListenStoryProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="text-lg font-extrabold text-[#17302b] flex-1">
-          <BiText text={card.title} />
-        </h3>
-        <BiSpeakButton
-          text={combinedBi}
-          fallbackLang={lang}
-          onToast={onToast}
-          size="sm"
-          showSpeed
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="min-w-0 flex-1 text-lg sm:text-xl font-extrabold text-[#17302b] leading-snug">
+            <BiText text={stripPageRefs(card.title)} />
+          </h3>
+
+          <KidVoiceBar
+            text={storyLines.length > 0 ? storyBi : combinedBi}
+            lang={lang}
+            sourceId={storyLines.length > 0 ? storySourceId : `${baseId}-intro`}
+            secondarySourceId={storyAltSourceId}
+            labelEn={storyLines.length > 0 ? 'Listen Story' : 'Listen'}
+            labelTe={storyLines.length > 0 ? 'కథ వినండి' : 'వినండి'}
+            onToast={onToast}
+          />
+        </div>
+
+        <SuriCheerSticker
+          message={
+            medium === 'en'
+              ? 'Tap the speaker and follow the glowing line as you listen!'
+              : 'స్పీకర్ నొక్కి మెరుస్తున్న పంక్తిని చూస్తూ వినండి!'
+          }
+          tone="cheer"
+          compact
         />
       </div>
 
@@ -205,26 +263,27 @@ export const ListenStoryCard: React.FC<ListenStoryProps> = ({
         </div>
       )}
 
-      {card.story && card.story.length > 0 && (
-        <div className="space-y-2.5 rounded-2xl border border-[#eadfbe] bg-[#fffdf7] p-4">
-          <div className="flex items-center justify-between gap-2">
-            <h4 className="text-sm font-extrabold text-[#7d5200]">
-              {medium === 'en' ? 'Story / Reading' : medium === 'te' ? 'చిత్రకథ / పాఠం' : 'Story / చిత్రకథ'}
-            </h4>
-            <BiSpeakButton
-              text={storyBi}
-              fallbackLang={lang}
-              onToast={onToast}
-              labelEn="Listen"
-              labelTe="కథ వినండి"
-              showSpeed
-            />
-          </div>
-          {card.story.map((line, i) => (
-            <p key={i} className="text-sm sm:text-base leading-relaxed text-[#17302b]">
-              <BiText text={line} />
-            </p>
-          ))}
+      {storyLines.length > 0 && (
+        <div className="space-y-2 rounded-2xl border-2 border-[#eadfbe] bg-[#fffdf7] p-4">
+          <h4 className="text-sm font-extrabold text-[#7d5200]">
+            {medium === 'en' ? 'Story / Reading' : medium === 'te' ? 'చిత్రకథ / పాఠం' : 'Story / చిత్రకథ'}
+          </h4>
+          {storyLines.map((line, i) => {
+            const active = i === karaokeStoryIdx;
+            return (
+              <p
+                key={i}
+                className={`rounded-xl px-2.5 py-1.5 text-sm sm:text-base leading-relaxed transition ${
+                  active
+                    ? 'bg-[#ffefb3] font-bold text-[#4f3300] ring-2 ring-[#e6b422]'
+                    : 'text-[#17302b]'
+                }`}
+              >
+                {active && <span aria-hidden="true" className="mr-1">🔊</span>}
+                <BiText text={line} />
+              </p>
+            );
+          })}
         </div>
       )}
 
@@ -304,7 +363,7 @@ export const ReadCircleCard: React.FC<ReadCircleProps> = ({
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h3 className="text-lg font-extrabold text-[#17302b]">{card.title}</h3>
+          <h3 className="text-lg font-extrabold text-[#17302b]">{stripPageRefs(card.title)}</h3>
           <p className="text-xs font-medium text-[#4f6a5c] mt-0.5">{card.instruction}</p>
         </div>
         <SpeakButton text={card.instruction} lang={lang} onToast={onToast} size="sm" />

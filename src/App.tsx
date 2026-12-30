@@ -615,6 +615,8 @@ export default function App() {
               allLessons={allLessons}
               subjectStats={subjectStats}
               totalStars={totalCombinedStars}
+              lastLesson={lastLessonInfo}
+              streakDays={activeStreakCount}
               onBackHome={() => navigateTab('home')}
               onOpenSubject={openSubject}
               onOpenLessonById={openLessonById}

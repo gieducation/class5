@@ -1,12 +1,16 @@
 import {ArrowRight, PencilLine} from 'lucide-react';
-import React, {useState} from 'react';
+import React, {useId, useState} from 'react';
 import {useMedium} from '../../hooks/useMedium';
+import {useSpeechState} from '../../hooks/useSpeechState';
 import {assetUrl} from '../../lib/assetUrl';
 import {playChime, speakText} from '../../lib/audio';
 import {biPlain, biSpeak} from '../../lib/bilingual';
+import {stripPageRefs} from '../../lib/displayText';
 import type {AppLang} from '../../types/curriculum';
 import type {TextbookCard} from '../../types/textbook';
 import {BiSpeakButton, BiText} from '../BiText';
+import {KidVoiceBar} from '../KidVoiceBar';
+import {SuriCheerSticker} from '../SuriCheerSticker';
 
 type CheckProps = {
   card: Extract<TextbookCard, {type: 'tb-check'}>;
@@ -26,10 +30,10 @@ export const TbCheckCard: React.FC<CheckProps> = ({card, lang, onComplete, isDon
       <div className="flex items-start justify-between gap-2">
         <div>
           <h3 className="text-lg font-extrabold text-[#17302b]">
-            <BiText text={card.title} />
+            <BiText text={stripPageRefs(card.title)} />
           </h3>
           <p className="text-xs font-medium text-[#4f6a5c] mt-0.5">
-            <BiText text={card.subtitle} />
+            <BiText text={stripPageRefs(card.subtitle)} />
           </p>
         </div>
         <BiSpeakButton text={card.title} fallbackLang={lang} onToast={onToast} size="sm" />
@@ -243,21 +247,49 @@ type DomainProps = {
   card: Extract<TextbookCard, {type: 'domain-map'}>;
   onComplete: () => void;
   isDone: boolean;
+  onToast?: (msg: string) => void;
 };
 
-export const DomainMapCard: React.FC<DomainProps> = ({card, onComplete, isDone}) => {
+export const DomainMapCard: React.FC<DomainProps> = ({card, onComplete, isDone, onToast}) => {
   const {medium} = useMedium();
+  const speech = useSpeechState();
+  const dmSourceId = useId();
+  const lang: AppLang = medium === 'te' ? 'te-IN' : 'en-IN';
+  const rowTexts = card.rows.map((r) => `${biPlain(r.domain, medium)}: ${biPlain(r.activity, medium)}`);
+  const fullText = rowTexts.join('\n');
+  const isReading = speech.status !== 'idle' && speech.sourceId === dmSourceId;
+  const activeRowIdx =
+    isReading && speech.chunkCount > 0 && card.rows.length > 0
+      ? Math.min(
+          card.rows.length - 1,
+          Math.floor((speech.chunkIndex / speech.chunkCount) * card.rows.length),
+        )
+      : -1;
+
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="text-lg font-extrabold text-[#17302b] flex-1">
-          <BiText text={card.title} />
-        </h3>
-        <BiSpeakButton
-          text={[card.title, ...card.rows.map((r) => `${biPlain(r.domain, medium)}: ${biPlain(r.activity, medium)}`)].join('. ')}
-          fallbackLang={medium === 'te' ? 'te-IN' : 'en-IN'}
-          size="sm"
-          showSpeed
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="min-w-0 flex-1 text-lg sm:text-xl font-extrabold text-[#17302b] leading-snug">
+            <BiText text={stripPageRefs(card.title)} />
+          </h3>
+          <KidVoiceBar
+            text={fullText}
+            lang={lang}
+            sourceId={dmSourceId}
+            labelTe="వివరాలు వినండి"
+            labelEn="Listen Concepts"
+            onToast={onToast}
+          />
+        </div>
+        <SuriCheerSticker
+          message={
+            medium === 'en'
+              ? 'Follow each highlighted row as I read!'
+              : 'ప్రతి వరుస మెరుస్తున్నప్పుడు జాగ్రత్తగా చదువుతూ వినండి!'
+          }
+          tone="hint"
+          compact
         />
       </div>
       {card.image && (
@@ -275,7 +307,7 @@ export const DomainMapCard: React.FC<DomainProps> = ({card, onComplete, isDone})
           )}
         </figure>
       )}
-      <div className="overflow-x-auto rounded-2xl border border-[#cfe5d7]">
+      <div className="overflow-x-auto rounded-2xl border-2 border-[#cfe5d7]">
         <table className="w-full text-left text-xs sm:text-sm">
           <thead className="bg-[#e6f4ea] text-[#17302b]">
             <tr>
@@ -292,16 +324,20 @@ export const DomainMapCard: React.FC<DomainProps> = ({card, onComplete, isDone})
             </tr>
           </thead>
           <tbody className="divide-y divide-[#e6f0ea] bg-white">
-            {card.rows.map((r, i) => (
-              <tr key={i}>
-                <td className="px-3 py-2.5 font-extrabold text-[#1b7a45] align-top">
-                  <BiText text={r.domain} />
-                </td>
-                <td className="px-3 py-2.5 text-[#253f35] leading-relaxed whitespace-pre-line">
-                  <BiText text={r.activity} />
-                </td>
-              </tr>
-            ))}
+            {card.rows.map((r, i) => {
+              const active = i === activeRowIdx;
+              return (
+                <tr key={i} className={active ? 'bg-[#ffefb3] transition-colors' : 'transition-colors'}>
+                  <td className="px-3 py-2.5 font-extrabold text-[#1b7a45] align-top">
+                    {active && <span aria-hidden="true" className="mr-1">🔊</span>}
+                    <BiText text={r.domain} />
+                  </td>
+                  <td className="px-3 py-2.5 text-[#253f35] leading-relaxed whitespace-pre-line">
+                    <BiText text={r.activity} />
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

@@ -1,9 +1,12 @@
-import React, {useState} from 'react';
+import React, {useId, useState} from 'react';
+import {useSpeechState} from '../../hooks/useSpeechState';
 import {assetUrl} from '../../lib/assetUrl';
 import {playChime, speakText} from '../../lib/audio';
+import {stripPageRefs} from '../../lib/displayText';
 import type {AppLang} from '../../types/curriculum';
 import type {TextbookCard} from '../../types/textbook';
-import {SpeakButton} from '../SpeakButton';
+import {KidVoiceBar} from '../KidVoiceBar';
+import {SuriCheerSticker} from '../SuriCheerSticker';
 import {TracingCanvas} from '../TracingCanvas';
 
 type LetterGridProps = {
@@ -27,7 +30,7 @@ export const LetterGridCard: React.FC<LetterGridProps> = ({
   return (
     <div className="space-y-5">
       <div className="space-y-2.5">
-        <h3 className="text-lg font-extrabold text-[#17302b]">{card.title}</h3>
+        <h3 className="text-lg font-extrabold text-[#17302b]">{stripPageRefs(card.title)}</h3>
         <p className="text-xs font-semibold text-[#4f6a5c]">{card.breakdownTitle}</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {card.breakdowns.map((b, i) => (
@@ -145,42 +148,75 @@ export const PictureWordsCard: React.FC<PictureWordsProps> = ({
   isDone,
   onToast,
 }) => {
+  const baseId = useId();
+  const pwSourceId = `${baseId}-pw`;
+  const speech = useSpeechState();
+  const allWords = card.items.map((x) => x.word).join('\n');
+  const activeIdx =
+    speech.status !== 'idle' && speech.sourceId === pwSourceId && speech.chunkCount > 0
+      ? Math.min(card.items.length - 1, speech.chunkIndex)
+      : -1;
+
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h3 className="text-lg font-extrabold text-[#17302b]">{card.title}</h3>
-          <p className="text-xs font-medium text-[#4f6a5c] mt-0.5">{card.instruction}</p>
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-lg sm:text-xl font-extrabold text-[#17302b] leading-snug">
+              {stripPageRefs(card.title)}
+            </h3>
+            <p className="text-xs font-medium text-[#4f6a5c] mt-0.5">{card.instruction}</p>
+          </div>
+          <KidVoiceBar
+            text={allWords}
+            lang={lang}
+            sourceId={pwSourceId}
+            labelTe="అన్నీ వినండి"
+            labelEn="Listen All"
+            onToast={onToast}
+          />
         </div>
-        <SpeakButton
-          text={card.items.map((x) => x.word).join(', ')}
-          lang={lang}
-          onToast={onToast}
-          size="sm"
-          showSpeed
+        <SuriCheerSticker
+          message={
+            lang === 'en-IN'
+              ? 'Tap any picture to hear its word!'
+              : 'ప్రతి చిత్రాన్ని నొక్కి ఆ పదాన్ని వినండి!'
+          }
+          tone="hint"
+          compact
         />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        {card.items.map((item, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => {
-              playChime('tap');
-              speakText(item.word, lang, onToast);
-            }}
-            className="flex flex-col items-center gap-2 rounded-2xl border border-[#d6e8dc] bg-[#fffdf7] p-3 hover:border-[#1b7a45] hover:bg-[#f1faf4] active:scale-[0.98] transition cursor-pointer"
-          >
-            <img
-              src={assetUrl(item.image)}
-              alt={item.word}
-              referrerPolicy="no-referrer"
-              className="h-32 w-full rounded-xl bg-white object-contain border border-[#e6efe9]"
-            />
-            <span className="text-lg font-extrabold text-[#17302b]">{item.word}</span>
-          </button>
-        ))}
+        {card.items.map((item, i) => {
+          const glowing = i === activeIdx;
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => {
+                playChime('tap');
+                speakText(item.word, lang, onToast);
+              }}
+              className={`flex flex-col items-center gap-2 rounded-2xl border-2 p-3 active:scale-[0.98] transition cursor-pointer ${
+                glowing
+                  ? 'border-[#e6b422] bg-[#fff5cf] ring-2 ring-[#e6b422]/60'
+                  : 'border-[#d6e8dc] bg-[#fffdf7] hover:border-[#1b7a45] hover:bg-[#f1faf4]'
+              }`}
+            >
+              <img
+                src={assetUrl(item.image)}
+                alt={item.word}
+                referrerPolicy="no-referrer"
+                className="h-32 w-full rounded-xl bg-white object-contain border border-[#e6efe9]"
+              />
+              <span className="text-lg font-extrabold text-[#17302b]">
+                {glowing ? '🔊 ' : ''}
+                {item.word}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <button
@@ -232,19 +268,47 @@ export const WordBankCard: React.FC<WordBankProps> = ({
     );
   };
 
+  const wbSourceId = useId();
+  const speech = useSpeechState();
+  const flatWords = card.columns.flat();
+  const isReadingAll = speech.status !== 'idle' && speech.sourceId === wbSourceId;
+  const activeFlatIdx =
+    isReadingAll && speech.chunkCount > 0 && flatWords.length > 0
+      ? Math.min(
+          flatWords.length - 1,
+          Math.floor((speech.chunkIndex / speech.chunkCount) * flatWords.length),
+        )
+      : -1;
+
+  let runningIdx = 0;
+
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h3 className="text-lg font-extrabold text-[#17302b]">{card.title}</h3>
-          <p className="text-xs font-medium text-[#4f6a5c] mt-0.5">{card.instruction}</p>
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-lg sm:text-xl font-extrabold text-[#17302b] leading-snug">
+              {stripPageRefs(card.title)}
+            </h3>
+            <p className="text-xs font-medium text-[#4f6a5c] mt-0.5">{card.instruction}</p>
+          </div>
+          <KidVoiceBar
+            text={flatWords.join('\n')}
+            lang={lang}
+            sourceId={wbSourceId}
+            labelTe="పదాలు వినండి"
+            labelEn="Listen Words"
+            onToast={onToast}
+          />
         </div>
-        <SpeakButton
-          text={card.columns.flat().join(', ')}
-          lang={lang}
-          onToast={onToast}
-          size="sm"
-          showSpeed
+        <SuriCheerSticker
+          message={
+            lang === 'en-IN'
+              ? 'Follow the glowing word as I read, or tap any word!'
+              : 'మెరుస్తున్న పదాన్ని చూస్తూ వినండి! ఏ పదాన్నైనా నొక్కి వినవచ్చు.'
+          }
+          tone="cheer"
+          compact
         />
       </div>
 
@@ -257,6 +321,8 @@ export const WordBankCard: React.FC<WordBankProps> = ({
             {col.map((word, wi) => {
               const key = `${ci}-${wi}`;
               const read = !!readSet[key];
+              const myFlatIdx = runningIdx++;
+              const glowing = myFlatIdx === activeFlatIdx;
               return (
                 <button
                   key={key}
@@ -267,9 +333,14 @@ export const WordBankCard: React.FC<WordBankProps> = ({
                     speakText(word, lang, onToast);
                   }}
                   className={`w-full rounded-xl px-2 py-2 text-center text-sm font-extrabold transition cursor-pointer ${
-                    read ? 'bg-white shadow-sm ring-1 ring-[#1b7a45]' : 'hover:bg-white/75'
+                    glowing
+                      ? 'bg-[#ffefb3] text-[#4f3300] ring-2 ring-[#e6b422] shadow-sm scale-[1.03]'
+                      : read
+                        ? 'bg-white shadow-sm ring-1 ring-[#1b7a45]'
+                        : 'hover:bg-white/75'
                   }`}
                 >
+                  {glowing ? '🔊 ' : ''}
                   {renderWord(word)}
                 </button>
               );
@@ -328,7 +399,7 @@ export const WriteCreateCard: React.FC<WriteCreateProps> = ({
   return (
     <div className="space-y-5">
       <div>
-        <h3 className="text-lg font-extrabold text-[#17302b]">{card.title}</h3>
+        <h3 className="text-lg font-extrabold text-[#17302b]">{stripPageRefs(card.title)}</h3>
         <p className="text-xs font-medium text-[#4f6a5c] mt-0.5">{card.writeInstruction}</p>
       </div>
 
