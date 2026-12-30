@@ -92,7 +92,7 @@ type Point = {x: number; y: number};
 const SIZE = 52;
 const clamp = (p: Point): Point => ({
   x: Math.max(6, Math.min(window.innerWidth - SIZE - 6, p.x)),
-  y: Math.max(58, Math.min(window.innerHeight - SIZE - 58, p.y)),
+  y: Math.max(60, Math.min(window.innerHeight - SIZE - 8, p.y)),
 });
 const initial = (): Point => {
   const rect = document.getElementById('suri-signature-strip')?.getBoundingClientRect();
