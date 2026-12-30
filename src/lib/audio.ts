@@ -230,6 +230,8 @@ export interface SpeechSnapshot {
   lang: 'te-IN' | 'en-IN';
   chunkIndex: number;
   chunkCount: number;
+  /** Exact 0-based index into options.items for the chunk currently being spoken (or -1 when unused). */
+  itemIndex: number;
   rate: SpeechRate;
 }
 
@@ -242,6 +244,8 @@ export interface SpeakOptions {
   interrupt?: boolean;
   /** Optional local MP3 URL; falls back cleanly to speech synthesis if missing or unplayable. */
   audioSrc?: string;
+  /** Optional ordered items (rows, lines, words) so itemIndex stays 100% synced even if items split into multiple chunks or are empty. */
+  items?: string[];
 }
 
 const RATE_STORAGE_KEY = 'dmb_speech_rate_v1';
@@ -269,6 +273,7 @@ const IDLE_SNAPSHOT: SpeechSnapshot = {
   lang: 'te-IN',
   chunkIndex: 0,
   chunkCount: 0,
+  itemIndex: -1,
   rate: currentRate,
 };
 
@@ -278,6 +283,7 @@ const listeners = new Set<() => void>();
 // Internal playback queue & generation guard so cancel() callbacks never leak into the next session.
 let sessionId = 0;
 let chunks: string[] = [];
+let chunkToItem: number[] = [];
 let currentChunk = 0;
 let currentLang: 'te-IN' | 'en-IN' = 'te-IN';
 let currentText = '';
@@ -538,6 +544,7 @@ function speakChunkAt(index: number, activeSession: number): void {
     // Finished reading cleanly.
     clearPauseTimer();
     chunks = [];
+    chunkToItem = [];
     currentChunk = 0;
     setSnapshot({...IDLE_SNAPSHOT, rate: currentRate});
     return;
@@ -552,6 +559,7 @@ function speakChunkAt(index: number, activeSession: number): void {
   const synth = window.speechSynthesis;
   const match = getBestVoice(currentLang);
   currentChunk = index;
+  const activeItemIdx = index < chunkToItem.length ? chunkToItem[index] : index;
 
   setSnapshot({
     status: 'playing',
@@ -560,6 +568,7 @@ function speakChunkAt(index: number, activeSession: number): void {
     lang: currentLang,
     chunkIndex: index,
     chunkCount: chunks.length,
+    itemIndex: activeItemIdx,
     rate: currentRate,
   });
 
@@ -669,6 +678,7 @@ export function stopSpeech(): void {
   sessionId += 1;
   clearPauseTimer();
   chunks = [];
+  chunkToItem = [];
   currentChunk = 0;
   disposeActiveAudio();
 
@@ -717,6 +727,7 @@ export function pauseSpeech(): void {
     ...snapshot,
     status: 'paused',
     chunkIndex: currentChunk,
+    itemIndex: currentChunk < chunkToItem.length ? chunkToItem[currentChunk] : currentChunk,
     rate: currentRate,
   });
 }
@@ -793,7 +804,8 @@ function startSpeechSynthesis(
   clean: string,
   lang: 'te-IN' | 'en-IN',
   sourceId: string | null,
-  onFallback?: (message: string) => void
+  onFallback?: (message: string) => void,
+  items?: string[]
 ): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     playChime('tap');
@@ -835,8 +847,31 @@ function startSpeechSynthesis(
   currentLang = lang;
   currentSourceId = sourceId;
   activeFallback = onFallback;
-  chunks = splitIntoChunks(clean);
+
+  if (items && items.length > 0) {
+    const nextChunks: string[] = [];
+    const nextMap: number[] = [];
+    for (let i = 0; i < items.length; i += 1) {
+      const subChunks = splitIntoChunks(items[i]);
+      for (const sc of subChunks) {
+        if (normalizeSpeechText(sc, lang)) {
+          nextChunks.push(sc);
+          nextMap.push(i);
+        }
+      }
+    }
+    chunks = nextChunks;
+    chunkToItem = nextMap;
+  } else {
+    chunks = splitIntoChunks(clean);
+    chunkToItem = chunks.map((_, idx) => idx);
+  }
   currentChunk = 0;
+
+  if (chunks.length === 0) {
+    setSnapshot({...IDLE_SNAPSHOT, rate: currentRate});
+    return;
+  }
 
   speakChunkAt(0, activeSession);
 }
@@ -900,6 +935,7 @@ function startAudioFile(
       lang,
       chunkIndex: 0,
       chunkCount: 1,
+      itemIndex: 0,
       rate: currentRate,
     });
 
@@ -961,7 +997,7 @@ export function speakText(
   }
 
   disposeActiveAudio();
-  startSpeechSynthesis(clean, lang, sourceId, onFallback);
+  startSpeechSynthesis(clean, lang, sourceId, onFallback, options?.items);
 }
 
 export function splitTeluguGraphemes(word: string): string[] {

@@ -4,7 +4,7 @@ import {useMedium} from '../../hooks/useMedium';
 import {useSpeechState} from '../../hooks/useSpeechState';
 import {assetUrl} from '../../lib/assetUrl';
 import {isSpeechActiveFor, playChime, speakText} from '../../lib/audio';
-import {bi, biPlain, hasBi, splitBi} from '../../lib/bilingual';
+import {biPlain} from '../../lib/bilingual';
 import {stripPageRefs} from '../../lib/displayText';
 import type {AppLang} from '../../types/curriculum';
 import type {TextbookCard} from '../../types/textbook';
@@ -39,11 +39,10 @@ export const RhymeCard: React.FC<RhymeProps> = ({card, lang, onComplete, isDone,
   const baseId = useId();
   const poemSourceId = `${baseId}-poem`;
   const isEn = lang === 'en-IN';
-  const poemLines = card.lines.map(cleanVerseForSpeech).filter(Boolean);
-  const poemSpeechText = poemLines.join('\n');
+  const poemLines = card.lines.map(cleanVerseForSpeech);
   const isPoemPlaying =
     speech.status !== 'idle' && speech.sourceId === poemSourceId;
-  const karaokeIdx = isPoemPlaying && speech.chunkCount > 0 ? speech.chunkIndex : -1;
+  const karaokeIdx = isPoemPlaying ? speech.itemIndex : -1;
 
   return (
     <div className="space-y-4">
@@ -60,7 +59,7 @@ export const RhymeCard: React.FC<RhymeProps> = ({card, lang, onComplete, isDone,
           </div>
 
           <KidVoiceBar
-            text={poemSpeechText}
+            items={poemLines}
             lang={lang}
             sourceId={poemSourceId}
             labelTe="గేయం వినండి"
@@ -181,26 +180,12 @@ export const ListenStoryCard: React.FC<ListenStoryProps> = ({
   const [answers, setAnswers] = useState<Record<string, number>>({});
 
   const storyLines = card.story ?? [];
-  const allItems = [...card.prompts, ...storyLines];
-  const anyBi = allItems.some((s) => hasBi(s));
-  const combinedEn = allItems.map((s) => splitBi(s).en).filter(Boolean).join('\n');
-  const combinedTe = allItems.map((s) => splitBi(s).te).filter(Boolean).join('\n');
-  const combinedBi = anyBi && combinedTe ? bi(combinedEn, combinedTe) : allItems.join('\n');
-
-  const storyEn = storyLines.map((s) => splitBi(s).en).filter(Boolean).join('\n');
-  const storyTe = storyLines.map((s) => splitBi(s).te).filter(Boolean).join('\n');
-  const storyBi = storyLines.some((s) => hasBi(s)) && storyTe ? bi(storyEn, storyTe) : storyLines.join('\n');
-
+  const introItems = card.prompts;
   const isStoryReading =
     speech.status !== 'idle' &&
     (speech.sourceId === storySourceId || speech.sourceId === storyAltSourceId);
   const karaokeStoryIdx =
-    isStoryReading && speech.chunkCount > 0 && storyLines.length > 0
-      ? Math.min(
-          storyLines.length - 1,
-          Math.floor((speech.chunkIndex / speech.chunkCount) * storyLines.length),
-        )
-      : -1;
+    isStoryReading && storyLines.length > 0 ? speech.itemIndex : -1;
 
   const handleSelect = (qId: string, idx: number, correctIdx: number) => {
     setAnswers((prev) => ({...prev, [qId]: idx}));
@@ -222,7 +207,7 @@ export const ListenStoryCard: React.FC<ListenStoryProps> = ({
           </h3>
 
           <KidVoiceBar
-            text={storyLines.length > 0 ? storyBi : combinedBi}
+            items={storyLines.length > 0 ? storyLines : introItems}
             lang={lang}
             sourceId={storyLines.length > 0 ? storySourceId : `${baseId}-intro`}
             secondarySourceId={storyAltSourceId}

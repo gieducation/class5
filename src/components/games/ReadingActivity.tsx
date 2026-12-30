@@ -3,7 +3,7 @@ import {useMedium} from '../../hooks/useMedium';
 import {useSpeechState} from '../../hooks/useSpeechState';
 import {playChime} from '../../lib/audio';
 import {assetUrl} from '../../lib/assetUrl';
-import {bi, biPlain, hasBi, splitBi} from '../../lib/bilingual';
+import {biPlain} from '../../lib/bilingual';
 import type {AppLang, ReadingPassage} from '../../types/curriculum';
 import {BiText} from '../BiText';
 import {KidVoiceBar} from '../KidVoiceBar';
@@ -31,26 +31,10 @@ export const ReadingActivity: React.FC<ReadingActivityProps> = ({
   const [answered, setAnswered] = useState<Record<string, boolean>>({});
   const [shake, setShake] = useState<string | null>(null);
 
-  const isBiPassage =
-    hasBi(passage.title) || passage.lines.some((line) => hasBi(line));
-
-  const combinedSpeakText = isBiPassage
-    ? bi(
-        passage.lines.map((s) => splitBi(s).en).filter(Boolean).join('\n'),
-        passage.lines.map((s) => splitBi(s).te).filter(Boolean).join('\n'),
-      )
-    : passage.lines.join('\n');
-
   const isReading =
     speech.status !== 'idle' &&
     (speech.sourceId === primaryId || speech.sourceId === altId);
-  const activeLineIdx =
-    isReading && speech.chunkCount > 0 && passage.lines.length > 0
-      ? Math.min(
-          passage.lines.length - 1,
-          Math.floor((speech.chunkIndex / speech.chunkCount) * passage.lines.length),
-        )
-      : -1;
+  const activeLineIdx = isReading ? speech.itemIndex : -1;
 
   const pick = (qid: string, oi: number, correctIdx: number) => {
     if (answered[qid]) return;
@@ -75,7 +59,7 @@ export const ReadingActivity: React.FC<ReadingActivityProps> = ({
           <BiText text={title} />
         </h3>
         <KidVoiceBar
-          text={combinedSpeakText}
+          items={passage.lines}
           lang={lang}
           sourceId={primaryId}
           secondarySourceId={altId}

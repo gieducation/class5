@@ -151,10 +151,10 @@ export const PictureWordsCard: React.FC<PictureWordsProps> = ({
   const baseId = useId();
   const pwSourceId = `${baseId}-pw`;
   const speech = useSpeechState();
-  const allWords = card.items.map((x) => x.word).join('\n');
+  const wordItems = card.items.map((x) => x.word);
   const activeIdx =
-    speech.status !== 'idle' && speech.sourceId === pwSourceId && speech.chunkCount > 0
-      ? Math.min(card.items.length - 1, speech.chunkIndex)
+    speech.status !== 'idle' && speech.sourceId === pwSourceId
+      ? speech.itemIndex
       : -1;
 
   return (
@@ -168,7 +168,7 @@ export const PictureWordsCard: React.FC<PictureWordsProps> = ({
             <p className="text-xs font-medium text-[#4f6a5c] mt-0.5">{card.instruction}</p>
           </div>
           <KidVoiceBar
-            text={allWords}
+            items={wordItems}
             lang={lang}
             sourceId={pwSourceId}
             labelTe="అన్నీ వినండి"
@@ -272,13 +272,7 @@ export const WordBankCard: React.FC<WordBankProps> = ({
   const speech = useSpeechState();
   const flatWords = card.columns.flat();
   const isReadingAll = speech.status !== 'idle' && speech.sourceId === wbSourceId;
-  const activeFlatIdx =
-    isReadingAll && speech.chunkCount > 0 && flatWords.length > 0
-      ? Math.min(
-          flatWords.length - 1,
-          Math.floor((speech.chunkIndex / speech.chunkCount) * flatWords.length),
-        )
-      : -1;
+  const activeFlatIdx = isReadingAll ? speech.itemIndex : -1;
 
   let runningIdx = 0;
 
@@ -293,7 +287,7 @@ export const WordBankCard: React.FC<WordBankProps> = ({
             <p className="text-xs font-medium text-[#4f6a5c] mt-0.5">{card.instruction}</p>
           </div>
           <KidVoiceBar
-            text={flatWords.join('\n')}
+            items={flatWords}
             lang={lang}
             sourceId={wbSourceId}
             labelTe="పదాలు వినండి"

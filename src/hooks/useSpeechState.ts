@@ -8,6 +8,7 @@ const SERVER_SNAPSHOT: SpeechSnapshot = {
   lang: 'te-IN',
   chunkIndex: 0,
   chunkCount: 0,
+  itemIndex: -1,
   rate: 1,
 };
 

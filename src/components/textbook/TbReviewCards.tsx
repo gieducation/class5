@@ -1,10 +1,10 @@
 import {ArrowRight, PencilLine} from 'lucide-react';
-import React, {useId, useState} from 'react';
+import React, {useEffect, useId, useRef, useState} from 'react';
 import {useMedium} from '../../hooks/useMedium';
 import {useSpeechState} from '../../hooks/useSpeechState';
 import {assetUrl} from '../../lib/assetUrl';
 import {playChime, speakText} from '../../lib/audio';
-import {biPlain, biSpeak} from '../../lib/bilingual';
+import {bi, biPlain, biSpeak, hasBi, splitBi} from '../../lib/bilingual';
 import {stripPageRefs} from '../../lib/displayText';
 import type {AppLang} from '../../types/curriculum';
 import type {TextbookCard} from '../../types/textbook';
@@ -254,17 +254,43 @@ export const DomainMapCard: React.FC<DomainProps> = ({card, onComplete, isDone, 
   const {medium} = useMedium();
   const speech = useSpeechState();
   const dmSourceId = useId();
-  const lang: AppLang = medium === 'te' ? 'te-IN' : 'en-IN';
-  const rowTexts = card.rows.map((r) => `${biPlain(r.domain, medium)}: ${biPlain(r.activity, medium)}`);
-  const fullText = rowTexts.join('\n');
-  const isReading = speech.status !== 'idle' && speech.sourceId === dmSourceId;
-  const activeRowIdx =
-    isReading && speech.chunkCount > 0 && card.rows.length > 0
-      ? Math.min(
-          card.rows.length - 1,
-          Math.floor((speech.chunkIndex / speech.chunkCount) * card.rows.length),
-        )
-      : -1;
+  const dmAltSourceId = `${dmSourceId}-alt`;
+  const rowRefs = useRef<(HTMLTableRowElement | null)[]>([]);
+
+  const isBiCard = card.rows.some((r) => hasBi(r.domain) || hasBi(r.activity));
+  const rawSample = card.rows.map((r) => `${r.domain} ${r.activity}`).join(' ');
+  const isTeluguOnly = !isBiCard && /[\u0C00-\u0C7F]/.test(rawSample);
+  const lang: AppLang = isBiCard
+    ? medium === 'te'
+      ? 'te-IN'
+      : 'en-IN'
+    : isTeluguOnly
+      ? 'te-IN'
+      : 'en-IN';
+
+  // Preserve bilingual EN/TE per row so both-medium mode speaks each language with the right voice AND exact row index.
+  const rowBiItems = card.rows.map((r) => {
+    const dEn = hasBi(r.domain) ? splitBi(r.domain).en : r.domain;
+    const dTe = hasBi(r.domain) ? splitBi(r.domain).te : '';
+    const aEn = hasBi(r.activity) ? splitBi(r.activity).en : r.activity;
+    const aTe = hasBi(r.activity) ? splitBi(r.activity).te : '';
+    const enPart = [dEn, aEn].filter(Boolean).join(': ');
+    const tePart = [dTe, aTe].filter(Boolean).join(': ');
+    if (dTe || aTe) {
+      return bi(enPart, tePart);
+    }
+    return enPart;
+  });
+
+  const isReading =
+    speech.status !== 'idle' &&
+    (speech.sourceId === dmSourceId || speech.sourceId === dmAltSourceId);
+  const activeRowIdx = isReading ? speech.itemIndex : -1;
+
+  useEffect(() => {
+    if (activeRowIdx < 0) return;
+    rowRefs.current[activeRowIdx]?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+  }, [activeRowIdx]);
 
   return (
     <div className="space-y-4">
@@ -274,9 +300,10 @@ export const DomainMapCard: React.FC<DomainProps> = ({card, onComplete, isDone, 
             <BiText text={stripPageRefs(card.title)} />
           </h3>
           <KidVoiceBar
-            text={fullText}
+            items={rowBiItems}
             lang={lang}
             sourceId={dmSourceId}
+            secondarySourceId={dmAltSourceId}
             labelTe="వివరాలు వినండి"
             labelEn="Listen Concepts"
             onToast={onToast}
@@ -284,9 +311,9 @@ export const DomainMapCard: React.FC<DomainProps> = ({card, onComplete, isDone, 
         </div>
         <SuriCheerSticker
           message={
-            medium === 'en'
-              ? 'Follow each highlighted row as I read!'
-              : 'ప్రతి వరుస మెరుస్తున్నప్పుడు జాగ్రత్తగా చదువుతూ వినండి!'
+            !isTeluguOnly && (!isBiCard || medium === 'en')
+              ? 'Follow each glowing row as I read, or tap any row!'
+              : 'ప్రతి వరుస మెరుస్తున్నప్పుడు జాగ్రత్తగా చదువుతూ వినండి! ఏ వరుసనైనా నొక్కి వినవచ్చు.'
           }
           tone="hint"
           compact
@@ -325,9 +352,28 @@ export const DomainMapCard: React.FC<DomainProps> = ({card, onComplete, isDone, 
           </thead>
           <tbody className="divide-y divide-[#e6f0ea] bg-white">
             {card.rows.map((r, i) => {
-              const active = i === activeRowIdx;
+              const rowSourceId = `${dmSourceId}-row-${i}`;
+              const rowDirectActive =
+                speech.status !== 'idle' && speech.sourceId === rowSourceId;
+              const active = i === activeRowIdx || rowDirectActive;
               return (
-                <tr key={i} className={active ? 'bg-[#ffefb3] transition-colors' : 'transition-colors'}>
+                <tr
+                  key={i}
+                  ref={(el) => {
+                    rowRefs.current[i] = el;
+                  }}
+                  onClick={() => {
+                    playChime('tap');
+                    const sp = biSpeak(rowBiItems[i], medium, lang);
+                    speakText(sp.text, sp.lang, onToast, {
+                      sourceId: rowSourceId,
+                      toggle: true,
+                    });
+                  }}
+                  className={`cursor-pointer transition-colors ${
+                    active ? 'bg-[#ffefb3] ring-1 ring-inset ring-[#e6b422]' : 'hover:bg-[#f7fbf8]'
+                  }`}
+                >
                   <td className="px-3 py-2.5 font-extrabold text-[#1b7a45] align-top">
                     {active && <span aria-hidden="true" className="mr-1">🔊</span>}
                     <BiText text={r.domain} />

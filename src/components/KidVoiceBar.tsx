@@ -14,9 +14,11 @@ import {hasBi, splitBi} from '../lib/bilingual';
 import type {AppLang} from '../types/curriculum';
 
 interface KidVoiceBarProps {
-  /** Single-language or bilingual (bi()) text to read aloud. */
-  text: string;
-  /** Default voice language when text is single-language. */
+  /** Single-language or bilingual (bi()) text to read aloud (fallback when items isn't provided). */
+  text?: string;
+  /** Ordered items (rows, lines, words) so live highlighting maps 1:1 with the spoken voice. */
+  items?: string[];
+  /** Default voice language when text/items are single-language. */
   lang?: AppLang;
   /** Optional stable sourceId for karaoke highlighting inside the parent card. */
   sourceId?: string;
@@ -60,7 +62,8 @@ const SPEED_META: Record<
 };
 
 export const KidVoiceBar: React.FC<KidVoiceBarProps> = ({
-  text,
+  text = '',
+  items,
   lang = 'te-IN',
   sourceId,
   secondarySourceId,
@@ -72,17 +75,28 @@ export const KidVoiceBar: React.FC<KidVoiceBarProps> = ({
   const {medium} = useMedium();
   const speech = useSpeechState();
 
-  const isBi = hasBi(text);
-  const {en, te} = isBi
-    ? splitBi(text)
-    : {en: lang === 'en-IN' ? text : '', te: lang === 'te-IN' ? text : ''};
+  const hasItems = Boolean(items && items.length > 0);
+  const isBi = hasItems
+    ? items!.some((it) => hasBi(it))
+    : hasBi(text);
+
+  // Preserve original array index for every item even when one language is blank.
+  const enItems = hasItems
+    ? items!.map((it) => (hasBi(it) ? splitBi(it).en : lang === 'en-IN' ? it : ''))
+    : undefined;
+  const teItems = hasItems
+    ? items!.map((it) => (hasBi(it) ? splitBi(it).te : lang === 'te-IN' ? it : ''))
+    : undefined;
+
+  const enText = enItems ? enItems.filter(Boolean).join('\n') : isBi ? splitBi(text).en : lang === 'en-IN' ? text : '';
+  const teText = teItems ? teItems.filter(Boolean).join('\n') : isBi ? splitBi(text).te : lang === 'te-IN' ? text : '';
 
   const primarySourceId = sourceId ?? `${autoId}-primary`;
   const altSourceId = secondarySourceId ?? `${primarySourceId}-alt`;
 
   const useEnOnly = isBi && medium === 'en';
   const useTeOnly = isBi && medium === 'te';
-  const showDual = isBi && medium === 'both' && Boolean(en) && Boolean(te);
+  const showDual = isBi && medium === 'both' && Boolean(enText.trim()) && Boolean(teText.trim());
   const uiEn = useEnOnly || (!isBi && lang === 'en-IN');
 
   const emitToast = (msg: string) => {
@@ -97,14 +111,23 @@ export const KidVoiceBar: React.FC<KidVoiceBarProps> = ({
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('dmb-sound-muted'));
   };
 
-  const handlePlay = (spokenText: string, spokenLang: AppLang, id: string) => {
+  const handlePlay = (
+    spokenText: string,
+    spokenLang: AppLang,
+    id: string,
+    spokenItems?: string[],
+  ) => {
     const clean = spokenText.trim();
     if (!clean) return;
     if (isAppMuted()) {
       notifyMuted();
       return;
     }
-    speakText(clean, spokenLang, emitToast, {sourceId: id, toggle: true});
+    speakText(clean, spokenLang, emitToast, {
+      sourceId: id,
+      toggle: true,
+      items: spokenItems,
+    });
   };
 
   const handleSpeedCycle = () => {
@@ -114,13 +137,32 @@ export const KidVoiceBar: React.FC<KidVoiceBarProps> = ({
     emitToast(uiEn ? meta.toastEn : meta.toastTe);
   };
 
-  const primaryText = isBi ? (useTeOnly ? te || en : en || te) : text;
+  const primaryText = isBi
+    ? useTeOnly
+      ? teText || enText
+      : enText || teText
+    : hasItems
+      ? items!.join('\n')
+      : text;
+
+  const primaryItems = hasItems
+    ? isBi
+      ? useTeOnly
+        ? teItems!.some((x) => x.trim())
+          ? teItems
+          : enItems
+        : enItems!.some((x) => x.trim())
+          ? enItems
+          : teItems
+      : items
+    : undefined;
+
   const primaryLang: AppLang = isBi
     ? useTeOnly
-      ? te
+      ? teText.trim()
         ? 'te-IN'
         : 'en-IN'
-      : en
+      : enText.trim()
         ? 'en-IN'
         : 'te-IN'
     : lang;
@@ -129,147 +171,124 @@ export const KidVoiceBar: React.FC<KidVoiceBarProps> = ({
   const isPrimaryPlaying = isPrimaryActive && speech.status === 'playing';
   const isPrimaryPaused = isPrimaryActive && speech.status === 'paused';
 
-  const isAltActive = showDual && isSpeechActiveFor(speech, altSourceId, te.trim(), 'te-IN');
+  const isAltActive = showDual && isSpeechActiveFor(speech, altSourceId, teText.trim(), 'te-IN');
   const isAltPlaying = isAltActive && speech.status === 'playing';
   const isAltPaused = isAltActive && speech.status === 'paused';
-
-  const anyActive = isPrimaryActive || isAltActive;
-  const progressPct =
-    anyActive && speech.chunkCount > 0
-      ? Math.min(100, Math.round(((speech.chunkIndex + 1) / speech.chunkCount) * 100))
-      : 0;
 
   const speedMeta = SPEED_META[speech.rate] ?? SPEED_META[1];
 
   return (
-    <div className="shrink-0 space-y-1.5">
-      <div className="inline-flex flex-wrap items-center gap-1.5">
-        {showDual ? (
-          <>
-            <button
-              type="button"
-              onClick={() => handlePlay(en, 'en-IN', primarySourceId)}
-              aria-pressed={isPrimaryActive}
-              aria-label={isPrimaryPlaying ? 'Pause English' : isPrimaryPaused ? 'Resume English' : `${labelEn} (EN)`}
-              title={isPrimaryPlaying ? 'Pause EN' : isPrimaryPaused ? 'Resume EN' : `${labelEn} (EN)`}
-              className={`inline-flex h-10 items-center justify-center gap-1 rounded-full px-3 text-xs font-extrabold text-white active:scale-95 transition cursor-pointer whitespace-nowrap shadow-[0_2px_0_rgba(0,0,0,0.18)] ${
-                isPrimaryPlaying
-                  ? 'bg-[#c97a16]'
-                  : isPrimaryPaused
-                    ? 'bg-[#1b7a45]'
-                    : 'bg-[#2466a8] hover:bg-[#1e5791]'
-              }`}
-            >
-              {isPrimaryPlaying ? (
-                <Pause className="h-3.5 w-3.5 shrink-0 fill-current" />
-              ) : isPrimaryPaused ? (
-                <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
-              ) : (
-                <Volume2 className="h-3.5 w-3.5 shrink-0" />
-              )}
-              <span>EN</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handlePlay(te, 'te-IN', altSourceId)}
-              aria-pressed={isAltActive}
-              aria-label={isAltPlaying ? 'పాజ్ (TE)' : isAltPaused ? 'కొనసాగించు (TE)' : `${labelTe} (TE)`}
-              title={isAltPlaying ? 'పాజ్ (TE)' : isAltPaused ? 'కొనసాగించు (TE)' : `${labelTe} (TE)`}
-              className={`inline-flex h-10 items-center justify-center gap-1 rounded-full px-3 text-xs font-extrabold text-white active:scale-95 transition cursor-pointer whitespace-nowrap shadow-[0_2px_0_rgba(0,0,0,0.18)] ${
-                isAltPlaying
-                  ? 'bg-[#c97a16]'
-                  : isAltPaused
-                    ? 'bg-[#2466a8]'
-                    : 'bg-[#1b7a45] hover:bg-[#156337]'
-              }`}
-            >
-              {isAltPlaying ? (
-                <Pause className="h-3.5 w-3.5 shrink-0 fill-current" />
-              ) : isAltPaused ? (
-                <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
-              ) : (
-                <Volume2 className="h-3.5 w-3.5 shrink-0" />
-              )}
-              <span>TE</span>
-            </button>
-          </>
-        ) : (
+    <div className="inline-flex shrink-0 flex-wrap items-center gap-1.5">
+      {showDual ? (
+        <>
           <button
             type="button"
-            onClick={() => handlePlay(primaryText, primaryLang, primarySourceId)}
+            onClick={() => handlePlay(enText, 'en-IN', primarySourceId, enItems)}
             aria-pressed={isPrimaryActive}
-            aria-label={
-              isPrimaryPlaying
-                ? uiEn
-                  ? 'Pause'
-                  : 'పాజ్'
-                : isPrimaryPaused
-                  ? uiEn
-                    ? 'Resume'
-                    : 'కొనసాగించు'
-                  : uiEn
-                    ? labelEn
-                    : labelTe
-            }
-            title={
-              isPrimaryPlaying
-                ? uiEn
-                  ? 'Pause'
-                  : 'పాజ్'
-                : isPrimaryPaused
-                  ? uiEn
-                    ? 'Resume'
-                    : 'కొనసాగించు'
-                  : uiEn
-                    ? labelEn
-                    : labelTe
-            }
-            className={`inline-flex h-10 w-10 items-center justify-center rounded-full text-white active:scale-95 transition cursor-pointer shadow-[0_2px_0_rgba(0,0,0,0.18)] ${
+            aria-label={isPrimaryPlaying ? 'Pause English' : isPrimaryPaused ? 'Resume English' : `${labelEn} (EN)`}
+            title={isPrimaryPlaying ? 'Pause EN' : isPrimaryPaused ? 'Resume EN' : `${labelEn} (EN)`}
+            className={`inline-flex h-10 items-center justify-center gap-1 rounded-full px-3 text-xs font-extrabold text-white active:scale-95 transition cursor-pointer whitespace-nowrap shadow-[0_2px_0_rgba(0,0,0,0.18)] ${
               isPrimaryPlaying
                 ? 'bg-[#c97a16] ring-2 ring-[#f0c64d]'
                 : isPrimaryPaused
+                  ? 'bg-[#1b7a45] ring-2 ring-[#9bdcb5]'
+                  : 'bg-[#2466a8] hover:bg-[#1e5791]'
+            }`}
+          >
+            {isPrimaryPlaying ? (
+              <Pause className="h-3.5 w-3.5 shrink-0 fill-current" />
+            ) : isPrimaryPaused ? (
+              <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
+            ) : (
+              <Volume2 className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span>EN</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handlePlay(teText, 'te-IN', altSourceId, teItems)}
+            aria-pressed={isAltActive}
+            aria-label={isAltPlaying ? 'పాజ్ (TE)' : isAltPaused ? 'కొనసాగించు (TE)' : `${labelTe} (TE)`}
+            title={isAltPlaying ? 'పాజ్ (TE)' : isAltPaused ? 'కొనసాగించు (TE)' : `${labelTe} (TE)`}
+            className={`inline-flex h-10 items-center justify-center gap-1 rounded-full px-3 text-xs font-extrabold text-white active:scale-95 transition cursor-pointer whitespace-nowrap shadow-[0_2px_0_rgba(0,0,0,0.18)] ${
+              isAltPlaying
+                ? 'bg-[#c97a16] ring-2 ring-[#f0c64d]'
+                : isAltPaused
                   ? 'bg-[#2466a8] ring-2 ring-[#9ec8eb]'
                   : 'bg-[#1b7a45] hover:bg-[#156337]'
             }`}
           >
-            {isPrimaryPlaying ? (
-              <Pause className="h-4 w-4 fill-current" />
-            ) : isPrimaryPaused ? (
-              <Play className="h-4 w-4 fill-current ml-0.5" />
+            {isAltPlaying ? (
+              <Pause className="h-3.5 w-3.5 shrink-0 fill-current" />
+            ) : isAltPaused ? (
+              <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
             ) : (
-              <Volume2 className="h-4 w-4" />
+              <Volume2 className="h-3.5 w-3.5 shrink-0" />
             )}
+            <span>TE</span>
           </button>
-        )}
-
-        {/* Compact 1-tap cycling speed pill */}
+        </>
+      ) : (
         <button
           type="button"
-          onClick={handleSpeedCycle}
-          aria-label={uiEn ? `Speed ${speedMeta.en} — tap to change` : `వేగం ${speedMeta.te} — మార్చడానికి నొక్కండి`}
-          title={uiEn ? `Speed: ${speedMeta.en} (tap to change)` : `వేగం: ${speedMeta.te} (మార్చడానికి నొక్కండి)`}
-          className={`inline-flex h-10 items-center justify-center gap-1 rounded-full border-2 px-2.5 text-[11px] font-extrabold active:scale-95 transition cursor-pointer whitespace-nowrap shadow-[0_2px_0_rgba(0,0,0,0.06)] ${speedMeta.cls}`}
+          onClick={() => handlePlay(primaryText, primaryLang, primarySourceId, primaryItems)}
+          aria-pressed={isPrimaryActive}
+          aria-label={
+            isPrimaryPlaying
+              ? uiEn
+                ? 'Pause'
+                : 'పాజ్'
+              : isPrimaryPaused
+                ? uiEn
+                  ? 'Resume'
+                  : 'కొనసాగించు'
+                : uiEn
+                  ? labelEn
+                  : labelTe
+          }
+          title={
+            isPrimaryPlaying
+              ? uiEn
+                ? 'Pause'
+                : 'పాజ్'
+              : isPrimaryPaused
+                ? uiEn
+                  ? 'Resume'
+                  : 'కొనసాగించు'
+                : uiEn
+                  ? labelEn
+                  : labelTe
+          }
+          className={`inline-flex h-10 w-10 items-center justify-center rounded-full text-white active:scale-95 transition cursor-pointer shadow-[0_2px_0_rgba(0,0,0,0.18)] ${
+            isPrimaryPlaying
+              ? 'bg-[#c97a16] ring-2 ring-[#f0c64d]'
+              : isPrimaryPaused
+                ? 'bg-[#2466a8] ring-2 ring-[#9ec8eb]'
+                : 'bg-[#1b7a45] hover:bg-[#156337]'
+          }`}
         >
-          <span aria-hidden="true">{speedMeta.emoji}</span>
-          <span>{uiEn ? speedMeta.en : speedMeta.te}</span>
+          {isPrimaryPlaying ? (
+            <Pause className="h-4 w-4 fill-current" />
+          ) : isPrimaryPaused ? (
+            <Play className="h-4 w-4 fill-current ml-0.5" />
+          ) : (
+            <Volume2 className="h-4 w-4" />
+          )}
         </button>
-      </div>
-
-      {/* Slim live progress strip shown ONLY while reading */}
-      {anyActive && speech.chunkCount > 1 && (
-        <div className="flex items-center gap-1.5 px-0.5 tabular-nums">
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#e6f0ea]">
-            <div
-              className="h-full rounded-full bg-[#1b7a45] transition-all duration-300"
-              style={{width: `${progressPct}%`}}
-            />
-          </div>
-          <span className="text-[10px] font-extrabold text-[#145a32] whitespace-nowrap">
-            {speech.chunkIndex + 1}/{speech.chunkCount}
-          </span>
-        </div>
       )}
+
+      {/* Compact 1-tap cycling speed pill */}
+      <button
+        type="button"
+        onClick={handleSpeedCycle}
+        aria-label={uiEn ? `Speed ${speedMeta.en} — tap to change` : `వేగం ${speedMeta.te} — మార్చడానికి నొక్కండి`}
+        title={uiEn ? `Speed: ${speedMeta.en} (tap to change)` : `వేగం: ${speedMeta.te} (మార్చడానికి నొక్కండి)`}
+        className={`inline-flex h-10 items-center justify-center gap-1 rounded-full border-2 px-2.5 text-[11px] font-extrabold active:scale-95 transition cursor-pointer whitespace-nowrap shadow-[0_2px_0_rgba(0,0,0,0.06)] ${speedMeta.cls}`}
+      >
+        <span aria-hidden="true">{speedMeta.emoji}</span>
+        <span>{uiEn ? speedMeta.en : speedMeta.te}</span>
+      </button>
     </div>
   );
 };
